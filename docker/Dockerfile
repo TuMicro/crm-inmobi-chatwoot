@@ -1,6 +1,9 @@
 # pre-build stage
 FROM node:24-alpine as node
-FROM ruby:3.4.4-alpine3.21 AS pre-builder
+# [turuta] Ruby 3.4.13 en Alpine 3.23 (4.17.1-93): trae erb, uri, resolv, zlib
+# y net-imap con los arreglos de seguridad que la 3.4.4 no tiene (escaneo del
+# 01/12/2026). Las dos etapas tienen que usar la misma imagen.
+FROM ruby:3.4.13-alpine3.23 AS pre-builder
 
 ARG NODE_VERSION="24.13.0"
 ARG PNPM_VERSION="10.2.0"
@@ -96,7 +99,7 @@ RUN rm -rf /gems/ruby/3.4.0/cache/*.gem \
   && rm .gitignore
 
 # final build stage
-FROM ruby:3.4.4-alpine3.21
+FROM ruby:3.4.13-alpine3.23
 
 ARG NODE_VERSION="24.13.0"
 ARG PNPM_VERSION="10.2.0"
@@ -120,7 +123,9 @@ ARG RAILS_ENV=production
 ENV RAILS_ENV ${RAILS_ENV}
 ENV BUNDLE_PATH="/gems"
 
-RUN apk update && apk add --no-cache \
+# [turuta] apk upgrade: los paquetes del sistema de la imagen final, al dia
+# aunque la imagen base de Ruby sea de hace semanas (4.17.1-93).
+RUN apk update && apk upgrade --no-cache && apk add --no-cache \
   build-base \
   openssl \
   tzdata \
