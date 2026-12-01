@@ -68,8 +68,11 @@ const handleImageError = () => {
       </p>
     </div>
     <div v-else-if="isLoaded" class="relative group rounded-lg overflow-hidden">
+      <!-- [turuta] Como mucho 200 px de ancho y alto proporcional: con el
+      tamaño de Chatwoot una captura de celular llenaba la pantalla. Al
+      pulsarla se abre entera en la galería. Ver docs/11 del repo crm-inmobi. -->
       <img
-        class="skip-context-menu"
+        class="skip-context-menu max-w-[200px] h-auto"
         :src="attachment.dataUrl"
         :width="attachment.width"
         :height="attachment.height"
