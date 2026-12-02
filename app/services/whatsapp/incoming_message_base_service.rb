@@ -28,6 +28,11 @@ class Whatsapp::IncomingMessageBaseService
     # We don't support reactions & ephemeral message now, we need to skip processing the message
     # if the webhook event is a reaction or an ephermal message or an unsupported message.
     return if unprocessable_message_type?(message_type)
+    # [turuta] Varias fotos de golpe (un álbum) llegan primero como un aviso
+    # «unsupported» de tipo album, sin nada dentro, y después cada foto por
+    # separado. Guardarlo sacaba «Este mensaje no es compatible» antes de las
+    # fotos, como si fuera un error. Ver docs/11 del repo crm-inmobi.
+    return if album_notice?
 
     # Multiple webhook events can be received for the same message due to
     # misconfigurations in the Meta business manager account.

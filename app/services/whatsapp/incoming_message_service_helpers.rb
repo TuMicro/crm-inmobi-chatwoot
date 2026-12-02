@@ -56,6 +56,15 @@ module Whatsapp::IncomingMessageServiceHelpers
     %w[reaction ephemeral request_welcome].include?(message_type)
   end
 
+  # [turuta] El aviso de un álbum: type unsupported con unsupported.type album
+  # (error 131051). Las fotos del álbum llegan después, cada una en su webhook.
+  def album_notice?
+    message = messages_data&.first
+    return false unless message && message_type == 'unsupported'
+
+    message.dig(:unsupported, :type).to_s == 'album'
+  end
+
   def processed_waid(waid)
     Whatsapp::PhoneNumberNormalizationService.new(inbox).normalize_and_find_contact_by_provider(waid, :cloud)
   end
