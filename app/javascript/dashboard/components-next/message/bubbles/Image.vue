@@ -23,10 +23,12 @@ const attachment = computed(() => {
 // [turuta] La imagen de un WhatsApp entrante llega al navegador antes de que
 // Chatwoot termine de subirla al almacen (GCS): con tres intentos en tres
 // segundos salia "imagen no disponible" hasta recargar. Se espera hasta unos
-// cuarenta segundos. Ver docs/11 del repo crm-inmobi.
+// cuarenta segundos. Desde la -96, con reintentos seguidos al principio
+// (0,3 s, 0,6 s, 0,9 s...): la subida tarda menos de un segundo, y esperar
+// 1,5 s y luego 3 s retrasaba cada foto. Ver docs/11 del repo crm-inmobi.
 const { isLoaded, hasError, loadWithRetry } = useLoadWithRetry({
-  max_retry: 8,
-  backoff: 1500,
+  max_retry: 16,
+  backoff: 300,
 });
 
 const showGallery = ref(false);
