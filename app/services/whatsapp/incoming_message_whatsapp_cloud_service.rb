@@ -9,6 +9,19 @@ class Whatsapp::IncomingMessageWhatsappCloudService < Whatsapp::IncomingMessageB
   end
 
   def download_attachment_file(attachment_payload)
+    # [turuta] Si el job ya la descargo antes del cerrojo, se usa esa
+    # (Whatsapp::MediaPrefetch). Ver docs/11 del repo crm-inmobi.
+    downloaded_file = Whatsapp::MediaPrefetch.take(attachment_payload[:id]) || download_from_meta(attachment_payload)
+    return if downloaded_file.nil?
+
+    # WhatsApp Cloud sends the original filename in the payload; preserve it so accented
+    # names keep their correct extension instead of relying on the mangled remote metadata.
+    filename = attachment_payload[:filename]
+    downloaded_file.define_singleton_method(:original_filename) { filename } if filename.present?
+    downloaded_file
+  end
+
+  def download_from_meta(attachment_payload)
     url_response = HTTParty.get(
       inbox.channel.media_url(attachment_payload[:id]),
       headers: inbox.channel.api_headers
@@ -19,11 +32,6 @@ class Whatsapp::IncomingMessageWhatsappCloudService < Whatsapp::IncomingMessageB
 
     return unless url_response.success?
 
-    downloaded_file = Down.download(url_response.parsed_response['url'], headers: inbox.channel.api_headers)
-    # WhatsApp Cloud sends the original filename in the payload; preserve it so accented
-    # names keep their correct extension instead of relying on the mangled remote metadata.
-    filename = attachment_payload[:filename]
-    downloaded_file.define_singleton_method(:original_filename) { filename } if filename.present?
-    downloaded_file
+    Down.download(url_response.parsed_response['url'], headers: inbox.channel.api_headers)
   end
 end

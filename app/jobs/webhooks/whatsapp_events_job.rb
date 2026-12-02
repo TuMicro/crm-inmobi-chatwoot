@@ -21,8 +21,35 @@ class Webhooks::WhatsappEventsJob < MutexApplicationJob
     # 30s TTL covers the attachment download + transaction — the default 1s expires
     # mid-processing and lets a concurrent webhook re-acquire before the first commit.
     key = format(::Redis::Alfred::WHATSAPP_MESSAGE_MUTEX, inbox_id: channel.inbox.id, sender_id: sender_id)
-    with_lock(key, 30.seconds) do
-      process_events(channel, params)
+    # [turuta] La foto se descarga de Meta antes de esperar el cerrojo: asi
+    # las de un album se bajan a la vez y dentro del cerrojo solo queda
+    # guardarlas. Ver Whatsapp::MediaPrefetch y docs/11 del repo crm-inmobi.
+    Whatsapp::MediaPrefetch.with_prefetch(channel, params) do
+      with_lock(key, 30.seconds) do
+        process_events(channel, params)
+      end
+    end
+  end
+
+  # [turuta] Esperar aqui a que se libere el cerrojo (hasta 15 s) en vez de
+  # fallar en el acto. El reintento de Chatwoot (2 s) mas la espera de la
+  # cola programada de Sidekiq (de 2,5 a 7,5 s) hacia que cada foto de un
+  # album apareciera varios segundos despues de la anterior. Si en 15 s no se
+  # libera, falla y se reintenta como antes. Ver docs/11 del repo crm-inmobi.
+  ESPERA_MAXIMA_CERROJO = 15
+
+  def with_lock(lock_key, timeout = Redis::LockManager::LOCK_TIMEOUT)
+    lock_manager = Redis::LockManager.new
+    limite = Process.clock_gettime(Process::CLOCK_MONOTONIC) + ESPERA_MAXIMA_CERROJO
+    until lock_manager.lock(lock_key, timeout)
+      handle_failed_lock_acquisition(lock_key) if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= limite
+      sleep(0.1)
+    end
+    log_attempt(lock_key, executions)
+    begin
+      yield
+    ensure
+      lock_manager.unlock(lock_key)
     end
   end
 
