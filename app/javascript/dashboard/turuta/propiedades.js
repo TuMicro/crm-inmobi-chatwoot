@@ -13,8 +13,8 @@ export const ETIQUETA_ESTADO = {
 };
 
 /**
- * Que hace cada estado. Ninguno toca la web del cliente: solo cambia lo que
- * hace la IA con la propiedad.
+ * Que hace la IA con cada estado. Lo que pasa en la web lo dice
+ * ayudaDelEstado: depende de si este CRM escribe en esa web.
  */
 export const QUE_HACE_EL_ESTADO = {
   '': 'Sigue a la «Situación» del panel de la web: si allí la marcan vendida o alquilada, aquí también.',
@@ -26,6 +26,56 @@ export const QUE_HACE_EL_ESTADO = {
   alquilado:
     'La IA no la ofrece ni manda su ficha; si preguntan, dice que ya se alquiló y ofrece parecidas.',
 };
+
+/**
+ * Lo que pasa en la web con cada estado, cuando el CRM escribe en ella (la
+ * API dice en que sitios: `escribeEnLaWeb`). La web solo conoce disponible,
+ * vendida y alquilada.
+ */
+export const QUE_PASA_EN_LA_WEB = {
+  disponible: 'En la web sale entre las disponibles.',
+  reservado:
+    'En la web sigue entre las disponibles: allí no existe «reservada».',
+  vendido: 'En la web deja de ofrecerse y pasa a «Propiedades vendidas».',
+  alquilado: 'En la web deja de ofrecerse.',
+};
+
+/** La ayuda bajo el selector de estado: que hace la IA y que pasa en la web. */
+export function ayudaDelEstado(estado, escribe) {
+  const ia = QUE_HACE_EL_ESTADO[estado || ''];
+  if (!escribe) return `${ia} No cambia la web.`;
+  // «Según la web» no escribe nada: la sigue.
+  return estado ? `${ia} ${QUE_PASA_EN_LA_WEB[estado]}` : ia;
+}
+
+const comoEnLaWeb = e => (!e || e === 'reservado' ? 'disponible' : e);
+
+/**
+ * Si el estado que puso el equipo todavia no esta en la web: se puso antes de
+ * que el CRM escribiera en ella, o la web fallo al guardarlo. Guardar lo pasa.
+ */
+export function faltaEnLaWeb(p, escribe) {
+  if (!escribe || !p?.disponibilidadEquipo) return false;
+  return (
+    comoEnLaWeb(p.disponibilidadEquipo) !== comoEnLaWeb(p.disponibilidadWeb)
+  );
+}
+
+/**
+ * El aviso tras guardar. `web` es lo que la API dice de la web: null si no
+ * escribe en ella, o { cambiada, error }.
+ */
+export function avisoDeGuardado({ web, macroVieja } = {}) {
+  if (web?.error) {
+    return `Guardado en el CRM, y la IA ya lo usa. Pero la web no cambió: ${web.error}. Pulsa Guardar otra vez para reintentarlo.`;
+  }
+  if (macroVieja) {
+    return 'Guardado. La macro de los asesores ya no está al día: actualízala o crea otra, abajo.';
+  }
+  return web?.cambiada
+    ? 'Guardado. La IA lo usa desde el próximo mensaje y la web ya tiene el estado nuevo.'
+    : 'Guardado. La IA lo usa desde el próximo mensaje.';
+}
 
 /** Las opciones del selector de estado. La primera sigue a la web. */
 export function opcionesDeEstado(p) {

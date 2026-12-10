@@ -30,9 +30,11 @@ import {
   MAX_ARCHIVOS,
   NEGOCIABLES,
   MAX_PIEZAS,
-  QUE_HACE_EL_ESTADO,
+  avisoDeGuardado,
+  ayudaDelEstado,
   cuerpoDe,
   estadoMacroAsesores,
+  faltaEnLaWeb,
   fichaEsGenerada,
   filtrar,
   formularioDe,
@@ -122,6 +124,14 @@ const elegida = computed(
   () => propiedades.value.find(p => p.id === elegidaId.value) || null
 );
 const sinGuardar = computed(() => hayCambios(form.value, elegida.value));
+// Si el «Estado» de la propiedad abierta se escribe tambien en su web, y si
+// el que puso el equipo todavia no esta alli: Guardar lo pasa.
+const escribeEnLaWeb = computed(() =>
+  (datos.value?.escribeEnLaWeb || []).includes(elegida.value?.site)
+);
+const faltaLaWeb = computed(() =>
+  faltaEnLaWeb(elegida.value, escribeEnLaWeb.value)
+);
 // Lo que va tras la ficha: archivos, textos y la ubicacion. Se guarda al
 // momento, pieza a pieza; los textos, al salir del campo.
 const piezas = computed(() => elegida.value?.piezas || []);
@@ -610,7 +620,7 @@ async function guardar({ callado = false } = {}) {
   if (!elegida.value || guardando.value) return false;
   guardando.value = true;
   try {
-    await pedir('/dashboard-app/properties/playbook', {
+    const r = await pedir('/dashboard-app/properties/playbook', {
       method: 'PUT',
       body: JSON.stringify(
         cuerpoDe(
@@ -624,13 +634,7 @@ async function guardar({ callado = false } = {}) {
     await cargar();
     const macroVieja =
       elegida.value?.macroAsesoresId && !elegida.value.macroAsesoresAlDia;
-    if (!callado) {
-      useAlert(
-        macroVieja
-          ? 'Guardado. La macro de los asesores ya no está al día: actualízala o crea otra, abajo.'
-          : 'Guardado. La IA lo usa desde el próximo mensaje.'
-      );
-    }
+    if (!callado) useAlert(avisoDeGuardado({ web: r.web, macroVieja }));
     return true;
   } catch (e) {
     useAlert(
@@ -1615,7 +1619,7 @@ const TITULO = 'mb-0 text-base font-medium text-n-slate-12';
                   v-model="form.availability"
                   label="Estado"
                   :options="opcionesDeEstado(elegida)"
-                  :ayuda="`${QUE_HACE_EL_ESTADO[form.availability]} No cambia la web.`"
+                  :ayuda="ayudaDelEstado(form.availability, escribeEnLaWeb)"
                 />
                 <CampoSelect
                   v-model="form.negotiable"
@@ -1714,9 +1718,17 @@ const TITULO = 'mb-0 text-base font-medium text-n-slate-12';
             >
               <span
                 class="text-xs ltr:mr-auto rtl:ml-auto"
-                :class="sinGuardar ? 'text-n-amber-11' : 'text-n-slate-10'"
+                :class="
+                  sinGuardar || faltaLaWeb
+                    ? 'text-n-amber-11'
+                    : 'text-n-slate-10'
+                "
               >
-                {{ sinGuardar ? 'Hay cambios sin guardar' : 'Todo guardado' }}
+                <template v-if="sinGuardar">Hay cambios sin guardar</template>
+                <template v-else-if="faltaLaWeb">
+                  La web todavía no tiene este estado: pulsa Guardar
+                </template>
+                <template v-else>Todo guardado</template>
               </span>
               <Button
                 label="Descartar"
@@ -1731,7 +1743,7 @@ const TITULO = 'mb-0 text-base font-medium text-n-slate-12';
                 variant="solid"
                 color="blue"
                 size="sm"
-                :disabled="!sinGuardar || guardando"
+                :disabled="(!sinGuardar && !faltaLaWeb) || guardando"
                 :is-loading="guardando"
                 @click="guardar"
               />

@@ -1,7 +1,10 @@
 import {
   ACEPTA_ARCHIVOS,
   adjuntosDe,
+  avisoDeGuardado,
+  ayudaDelEstado,
   estadoMacroAsesores,
+  faltaEnLaWeb,
   resumenCortoDeMacro,
   cuerpoDe,
   datosALista,
@@ -122,6 +125,69 @@ describe('estado y webs', () => {
       'vendido',
       'alquilado',
     ]);
+  });
+
+  it('la ayuda del estado dice si cambia la web o no', () => {
+    // Sin clave para escribir en esa web, como hasta ahora.
+    expect(ayudaDelEstado('vendido', false)).toMatch(/No cambia la web\.$/);
+    expect(ayudaDelEstado('', false)).toMatch(/No cambia la web\.$/);
+    // Escribiendo: cada estado dice lo que pasa alli.
+    expect(ayudaDelEstado('vendido', true)).toMatch(
+      /dice que se vendió.* En la web deja de ofrecerse y pasa a «Propiedades vendidas»\.$/
+    );
+    expect(ayudaDelEstado('reservado', true)).toMatch(
+      /allí no existe «reservada»\.$/
+    );
+    // «Según la web» sigue a la web: no escribe nada en ella.
+    expect(ayudaDelEstado('', true)).toBe(
+      'Sigue a la «Situación» del panel de la web: si allí la marcan vendida o alquilada, aquí también.'
+    );
+  });
+
+  it('falta en la web: el estado del equipo todavia no esta alli', () => {
+    const vendida = prop({
+      disponibilidad: 'vendido',
+      disponibilidadEquipo: 'vendido',
+    });
+    // El caso del cliente: vendido en el CRM, disponible en la web.
+    expect(faltaEnLaWeb(vendida, true)).toBe(true);
+    // Sin escribir en esa web, no hay nada que pasar.
+    expect(faltaEnLaWeb(vendida, false)).toBe(false);
+    expect(
+      faltaEnLaWeb({ ...vendida, disponibilidadWeb: 'vendido' }, true)
+    ).toBe(false);
+    // Una reservada va en la web como disponible.
+    const reservada = prop({ disponibilidadEquipo: 'reservado' });
+    expect(faltaEnLaWeb(reservada, true)).toBe(false);
+    expect(
+      faltaEnLaWeb({ ...reservada, disponibilidadWeb: 'vendido' }, true)
+    ).toBe(true);
+    // «Según la web»: no hay estado del equipo.
+    expect(faltaEnLaWeb(prop({ disponibilidadWeb: 'vendido' }), true)).toBe(
+      false
+    );
+  });
+
+  it('el aviso tras guardar cuenta lo que paso con la web', () => {
+    expect(avisoDeGuardado({ web: null })).toBe(
+      'Guardado. La IA lo usa desde el próximo mensaje.'
+    );
+    expect(avisoDeGuardado({ web: { cambiada: false, error: null } })).toBe(
+      'Guardado. La IA lo usa desde el próximo mensaje.'
+    );
+    expect(avisoDeGuardado({ web: { cambiada: true, error: null } })).toMatch(
+      /la web ya tiene el estado nuevo\.$/
+    );
+    // Si la web falla, manda sobre lo demas: hay que reintentar.
+    const fallo = avisoDeGuardado({
+      web: { cambiada: false, error: 'la web no respondió' },
+      macroVieja: true,
+    });
+    expect(fallo).toMatch(/la web no cambió: la web no respondió\./);
+    expect(fallo).toMatch(/Pulsa Guardar otra vez/);
+    expect(avisoDeGuardado({ web: null, macroVieja: true })).toMatch(
+      /La macro de los asesores ya no está al día/
+    );
   });
 
   it('las webs para elegir marcan las conectadas y conservan las que ya no existen', () => {
