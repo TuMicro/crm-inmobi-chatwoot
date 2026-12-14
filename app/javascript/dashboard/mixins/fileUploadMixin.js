@@ -69,6 +69,9 @@ export default {
       const maxSizeMB = this.maxSizeFor(mime);
 
       if (!checkFileSizeLimit(file, maxSizeMB)) {
+        // [turuta] Una foto o un video que pesa de mas no se rechaza: lo
+        // prepara nuestra API (ReplyBox.turutaPrepararAdjunto).
+        if (this.turutaPrepararAdjunto?.(file)) return;
         this.alertOverLimit(maxSizeMB);
         return;
       }
@@ -99,6 +102,9 @@ export default {
       const maxSizeMB = this.maxSizeFor(mime);
 
       if (!checkFileSizeLimit(file, maxSizeMB)) {
+        // [turuta] Una foto o un video que pesa de mas no se rechaza: lo
+        // prepara nuestra API (ReplyBox.turutaPrepararAdjunto).
+        if (this.turutaPrepararAdjunto?.(file)) return;
         this.alertOverLimit(maxSizeMB);
         return;
       }

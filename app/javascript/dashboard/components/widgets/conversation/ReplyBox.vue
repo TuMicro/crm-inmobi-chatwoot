@@ -62,6 +62,18 @@ import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 import { LocalStorage } from 'shared/helpers/localStorage';
 import { emitter } from 'shared/helpers/mitt';
 import { asegurarBandeja } from 'dashboard/turuta/asegurarBandeja';
+// [turuta] Adjuntos que prepara nuestra API: un video de mas de 16 MB se
+// comprime en vez de rechazarse, y los de las propiedades se eligen desde aqui.
+import AdjuntosEnPreparacion from 'dashboard/turuta/AdjuntosEnPreparacion.vue';
+import VideosDePropiedades from 'dashboard/turuta/VideosDePropiedades.vue';
+import { leadAppConfig } from 'dashboard/turuta/leadApp';
+import {
+  adjuntoDeBlob,
+  prepararEnLaApi,
+  problemaAlPreparar,
+  sePrepara,
+  textoDeAhorro,
+} from 'dashboard/turuta/adjuntos';
 const EmojiIconPicker = defineAsyncComponent(
   () =>
     import('dashboard/components-next/emoji-icon-picker/EmojiIconPicker.vue')
@@ -86,6 +98,8 @@ export default {
     CopilotEditorSection,
     CopilotReplyBottomPanel,
     ConversationResolveAttributesModal,
+    AdjuntosEnPreparacion,
+    VideosDePropiedades,
   },
   mixins: [inboxMixin, fileUploadMixin, keyboardEventListenerMixins],
   emits: ['toggleEditorSize'],
@@ -124,6 +138,8 @@ export default {
       isFocused: false,
       showEmojiPicker: false,
       attachedFiles: [],
+      // [turuta] Lo que nuestra API esta preparando para adjuntarlo (adjuntos.js).
+      turutaPreparando: [],
       isRecordingAudio: false,
       recordingAudioState: '',
       recordingAudioDurationText: '',
@@ -365,6 +381,28 @@ export default {
         'is-private': this.isPrivate,
         'is-focused': this.isFocused || this.hasAttachments,
       };
+    },
+    // [turuta] Donde esta nuestra API, o null si esta cuenta no la tiene.
+    turutaConfig() {
+      return leadAppConfig(this.$store.getters['dashboardApps/getRecords']);
+    },
+    turutaPreparandoAqui() {
+      return this.turutaPreparando.filter(
+        x => x.chatId === this.currentChat?.id
+      );
+    },
+    // [turuta] El boton «Videos de propiedades»: donde se pueden adjuntar
+    // archivos al lead (no en una nota privada).
+    turutaVideosDePropiedades() {
+      return (
+        !!this.turutaConfig && this.showFileUpload && !this.isOnPrivateNote
+      );
+    },
+    turutaPropiedadDeInteres() {
+      return String(
+        this.currentChat?.meta?.sender?.custom_attributes
+          ?.propiedad_de_interes || ''
+      );
     },
     hasAttachments() {
       return this.attachedFiles.length;
@@ -1159,6 +1197,73 @@ export default {
     removeAttachment(attachments) {
       this.attachedFiles = attachments;
     },
+    // [turuta] Lo llama fileUploadMixin cuando un archivo pesa mas de lo que
+    // deja el canal. Una foto o un video no se rechaza: nuestra API lo
+    // comprime (un video, en un par de minutos) y lo deja en Chatwoot, y aqui
+    // se adjunta su blob. Devuelve si se hizo cargo.
+    turutaPrepararAdjunto(file) {
+      const original = file?.file || file;
+      const config = this.turutaConfig;
+      if (!config || !original || !sePrepara(original)) return false;
+      const problema = problemaAlPreparar(original);
+      if (problema) {
+        useAlert(problema);
+        return true;
+      }
+      const chatId = this.currentChat.id;
+      const privado = this.isPrivate;
+      const id = `${Date.now()}-${original.name}`;
+      const { promesa, cancelar } = prepararEnLaApi(
+        config,
+        this.accountId,
+        original,
+        avance => {
+          const item = this.turutaPreparando.find(x => x.id === id);
+          if (item) Object.assign(item, avance);
+        }
+      );
+      this.turutaPreparando.push({
+        id,
+        chatId,
+        nombre: original.name,
+        fase: 'subiendo',
+        progreso: 0,
+        cancelar,
+      });
+      promesa
+        .then(r => {
+          // Los adjuntos son del chat abierto: si ya es otro, no se cuela.
+          if (this.currentChat?.id !== chatId) {
+            useAlert(
+              `«${original.name}» ya estaba listo, pero cambiaste de chat. Vuelve a adjuntarlo en el chat donde lo quieras mandar.`
+            );
+            return;
+          }
+          this.turutaAdjuntarBlob(r, { privado });
+          const ahorro = textoDeAhorro(r);
+          if (ahorro) useAlert(`«${r.nombre}» listo para enviar: ${ahorro}.`);
+        })
+        .catch(e => {
+          if (e.cancelado) return;
+          useAlert(`No se pudo preparar «${original.name}»: ${e.message}`);
+        })
+        .finally(() => {
+          this.turutaPreparando = this.turutaPreparando.filter(
+            x => x.id !== id
+          );
+        });
+      return true;
+    },
+    turutaCancelarAdjunto(id) {
+      this.turutaPreparando.find(x => x.id === id)?.cancelar?.();
+    },
+    // [turuta] Adjunta un blob que ya esta en Chatwoot: lo que preparo nuestra
+    // API o un video de una propiedad (VideosDePropiedades.vue).
+    turutaAdjuntarBlob(r, { privado = this.isPrivate } = {}) {
+      this.attachedFiles.push(
+        adjuntoDeBlob(r, { chatId: this.currentChat.id, privado })
+      );
+    },
     setReplyToInPayload(payload) {
       if (this.inReplyTo?.id) {
         return {
@@ -1179,9 +1284,11 @@ export default {
         let caption =
           this.isAnInstagramChannel || this.isATiktokChannel ? '' : message;
         this.attachedFiles.forEach(attachment => {
-          const attachedFile = this.globalConfig.directUploadsEnabled
-            ? attachment.blobSignedId
-            : attachment.resource.file;
+          // [turuta] Lo que preparo nuestra API ya es un blob: va por su id.
+          const attachedFile =
+            this.globalConfig.directUploadsEnabled || !attachment.resource.file
+              ? attachment.blobSignedId
+              : attachment.resource.file;
           let attachmentPayload = {
             conversationId: this.currentChat.id,
             files: [attachedFile],
@@ -1236,7 +1343,11 @@ export default {
       if (this.attachedFiles && this.attachedFiles.length) {
         messagePayload.files = [];
         this.attachedFiles.forEach(attachment => {
-          if (this.globalConfig.directUploadsEnabled) {
+          // [turuta] Lo que preparo nuestra API ya es un blob: va por su id.
+          if (
+            this.globalConfig.directUploadsEnabled ||
+            !attachment.resource.file
+          ) {
             messagePayload.files.push(attachment.blobSignedId);
             if (attachment.isVoiceMessage) {
               messagePayload.isVoiceMessage = true;
@@ -1477,6 +1588,13 @@ export default {
             @remove-attachment="removeAttachment"
           />
         </div>
+        <!-- [turuta] Lo que nuestra API esta comprimiendo para adjuntarlo -->
+        <AdjuntosEnPreparacion
+          v-if="turutaPreparandoAqui.length"
+          class="mb-2"
+          :items="turutaPreparandoAqui"
+          @cancelar="turutaCancelarAdjunto"
+        />
         <MessageSignatureMissingAlert
           v-if="
             isSignatureEnabledForInbox &&
@@ -1511,6 +1629,7 @@ export default {
         :enable-multiple-file-upload="enableMultipleFileUpload"
         :enable-whats-app-templates="showWhatsappTemplates"
         :enable-content-templates="showContentTemplates"
+        :enable-property-videos="turutaVideosDePropiedades"
         :inbox="inbox"
         :is-on-private-note="isOnPrivateNote"
         :is-recording-audio="isRecordingAudio"
@@ -1536,10 +1655,19 @@ export default {
         :new-conversation-modal-active="newConversationModalActive"
         @select-whatsapp-template="openWhatsappTemplateModal"
         @select-content-template="openContentTemplateModal"
+        @select-property-video="$refs.turutaVideos?.abrir()"
         @toggle-insert-article="toggleInsertArticle"
         @toggle-quoted-reply="toggleQuotedReply"
       />
     </Transition>
+
+    <!-- [turuta] El selector de videos de las propiedades -->
+    <VideosDePropiedades
+      v-if="turutaVideosDePropiedades"
+      ref="turutaVideos"
+      :interes="turutaPropiedadDeInteres"
+      @adjuntar="turutaAdjuntarBlob($event)"
+    />
 
     <WhatsappTemplates
       :inbox-id="inbox.id"

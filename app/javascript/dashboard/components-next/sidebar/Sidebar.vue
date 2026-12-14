@@ -637,14 +637,6 @@ const menuItems = computed(() => {
       to: accountScopedRoute('turuta_propiedades'),
       activeOn: ['turuta_propiedades'],
     },
-    // [turuta] Nuestra pagina: metricas de la IA, interruptor y configuracion.
-    {
-      name: 'Turuta IA',
-      label: 'IA',
-      icon: 'i-lucide-bot',
-      to: accountScopedRoute('turuta_ia'),
-      activeOn: ['turuta_ia'],
-    },
     // [turuta] Nuestra pagina: la misma plantilla a todos los chats de un
     // filtro. Administradores y asesores; cada uno alcanza los chats que ve.
     {
@@ -1050,6 +1042,15 @@ const menuItems = computed(() => {
           activeOn: ['turuta_importar_chat'],
         },
       ],
+    },
+    // [turuta] Nuestra pagina: metricas de la IA, interruptor y configuracion.
+    // La ultima, debajo de Ajustes: lo pidio MadHouse (14/12); se entra poco.
+    {
+      name: 'Turuta IA',
+      label: 'IA',
+      icon: 'i-lucide-bot',
+      to: accountScopedRoute('turuta_ia'),
+      activeOn: ['turuta_ia'],
     },
   ]); // [turuta] turutaPodar
 });

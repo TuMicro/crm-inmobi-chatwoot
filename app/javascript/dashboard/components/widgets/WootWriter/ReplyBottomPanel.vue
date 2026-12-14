@@ -92,6 +92,11 @@ export default {
       type: Boolean,
       default: false,
     },
+    // [turuta] El boton «Videos de propiedades».
+    enablePropertyVideos: {
+      type: Boolean,
+      default: false,
+    },
     conversationId: {
       type: Number,
       required: true,
@@ -130,6 +135,7 @@ export default {
     'toggleInsertArticle',
     'selectWhatsappTemplate',
     'selectContentTemplate',
+    'selectPropertyVideo',
     'toggleQuotedReply',
   ],
   setup(props) {
@@ -349,6 +355,17 @@ export default {
         sm
         :aria-pressed="quotedReplyEnabled"
         @click="$emit('toggleQuotedReply')"
+      />
+      <!-- [turuta] Los videos de las propiedades, sin tenerlos en el
+           computador (turuta/VideosDePropiedades.vue). -->
+      <NextButton
+        v-if="enablePropertyVideos && !isEditorDisabled"
+        v-tooltip.top-end="'Videos de propiedades'"
+        icon="i-ph-film-strip"
+        slate
+        faded
+        sm
+        @click="$emit('selectPropertyVideo')"
       />
       <NextButton
         v-if="enableWhatsAppTemplates"

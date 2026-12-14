@@ -99,4 +99,49 @@ describe('FileUploadMixin', () => {
       expect(useAlert).toHaveBeenCalledWith(expect.any(String));
     });
   });
+
+  // [turuta] Una foto o un video que pesa de mas no se rechaza si quien usa
+  // el mixin (ReplyBox) lo manda a preparar a nuestra API.
+  describe('[turuta] un archivo que pesa de mas', () => {
+    const conPreparar = seHaceCargo => {
+      const turutaPrepararAdjunto = vi.fn(() => seHaceCargo);
+      const attachFile = vi.fn();
+      const w = shallowMount({
+        mixins: [fileUploadMixin],
+        data() {
+          return {
+            globalConfig: mockGlobalConfig,
+            currentChat: mockCurrentChat,
+          };
+        },
+        methods: { attachFile, turutaPrepararAdjunto, $t: msg => msg },
+        template: '<div />',
+      });
+      return { w, turutaPrepararAdjunto, attachFile };
+    };
+
+    it('si se puede preparar, no avisa del limite ni lo adjunta tal cual', () => {
+      const video = { name: 'prueba.mp4', type: 'video/mp4', size: 60e6 };
+      checkFileSizeLimit.mockReturnValue(false);
+      useAlert.mockClear();
+      [true, false].forEach(directo => {
+        mockGlobalConfig.directUploadsEnabled = directo;
+        const { w, turutaPrepararAdjunto, attachFile } = conPreparar(true);
+        w.vm.onFileUpload(video);
+        expect(turutaPrepararAdjunto).toHaveBeenCalledWith(video);
+        expect(attachFile).not.toHaveBeenCalled();
+      });
+      expect(useAlert).not.toHaveBeenCalled();
+    });
+
+    it('si no (un PDF, o sin nuestra API), el aviso de siempre', () => {
+      checkFileSizeLimit.mockReturnValue(false);
+      useAlert.mockClear();
+      mockGlobalConfig.directUploadsEnabled = false;
+      const { w, turutaPrepararAdjunto } = conPreparar(false);
+      w.vm.onFileUpload({ name: 'contrato.pdf', size: 60e6 });
+      expect(turutaPrepararAdjunto).toHaveBeenCalled();
+      expect(useAlert).toHaveBeenCalledWith(expect.any(String));
+    });
+  });
 });

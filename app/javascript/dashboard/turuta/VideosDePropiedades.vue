@@ -1,0 +1,244 @@
+<script setup>
+// [turuta] El selector «Videos de propiedades» del chat (14/12): los videos
+// que el equipo subio en Propiedades > Ficha y archivos, para adjuntarlos al
+// mensaje sin tenerlos en el computador. Ya estan preparados para WhatsApp
+// (menos de 16 MB). La propiedad que le interesa al lead sale la primera.
+// Cada video elegido lo sube nuestra API a Chatwoot y aqui solo se adjunta
+// su blob: no pasa por el navegador. Ver adjuntos.js.
+import { computed, ref } from 'vue';
+import { useMapGetter } from 'dashboard/composables/store';
+import { useAlert } from 'dashboard/composables';
+import Dialog from 'dashboard/components-next/dialog/Dialog.vue';
+import Icon from 'dashboard/components-next/icon/Icon.vue';
+import { leadAppConfig } from './leadApp';
+import { precioTexto, subtitulo, tamanoLegible } from './propiedades';
+import {
+  adjuntoDePropiedad,
+  claveDeVideo,
+  textoDeAdjuntar,
+  videosParaElegir,
+} from './adjuntos';
+
+const props = defineProps({
+  // Lo que la IA guardo como «Propiedad de interés» del lead de este chat.
+  interes: { type: String, default: '' },
+});
+
+const emit = defineEmits(['adjuntar']);
+
+const apps = useMapGetter('dashboardApps/getRecords');
+const accountId = useMapGetter('getCurrentAccountId');
+const config = computed(() => leadAppConfig(apps.value));
+
+const dialogo = ref(null);
+const cargando = ref(false);
+const error = ref('');
+const propiedades = ref([]);
+const busqueda = ref('');
+const elegidos = ref([]);
+const viendo = ref('');
+const adjuntando = ref(false);
+
+const lista = computed(() =>
+  videosParaElegir(propiedades.value, {
+    texto: busqueda.value,
+    interes: props.interes,
+  })
+);
+const hayVideos = computed(
+  () => videosParaElegir(propiedades.value, {}).length > 0
+);
+const estaElegido = v => elegidos.value.includes(claveDeVideo(v));
+
+function alternar(v) {
+  const clave = claveDeVideo(v);
+  elegidos.value = estaElegido(v)
+    ? elegidos.value.filter(c => c !== clave)
+    : [...elegidos.value, clave];
+}
+
+async function cargar() {
+  if (!config.value) {
+    error.value = 'Este CRM no tiene conectadas las propiedades.';
+    return;
+  }
+  cargando.value = true;
+  error.value = '';
+  try {
+    const r = await fetch(
+      `${config.value.api}/dashboard-app/properties?accountId=${accountId.value}`,
+      { headers: { Authorization: `Bearer ${config.value.token}` } }
+    );
+    if (!r.ok) throw new Error('network');
+    propiedades.value = (await r.json()).propiedades || [];
+  } catch (e) {
+    error.value = 'No se pudieron leer las propiedades. Inténtalo otra vez.';
+  } finally {
+    cargando.value = false;
+  }
+}
+
+/** Se lee cada vez que se abre: los enlaces a los videos caducan en una hora. */
+function abrir() {
+  busqueda.value = '';
+  elegidos.value = [];
+  viendo.value = '';
+  dialogo.value?.open();
+  cargar();
+}
+
+async function adjuntar() {
+  if (!elegidos.value.length || adjuntando.value) return;
+  const videos = lista.value.flatMap(p => p.videos).filter(v => estaElegido(v));
+  adjuntando.value = true;
+  try {
+    // De uno en uno, en el orden en que se ven: asi llegan en ese orden.
+    await videos.reduce(
+      (antes, v) =>
+        antes.then(async () => {
+          const r = await adjuntoDePropiedad(config.value, accountId.value, v);
+          emit('adjuntar', r);
+          elegidos.value = elegidos.value.filter(c => c !== claveDeVideo(v));
+        }),
+      Promise.resolve()
+    );
+    dialogo.value?.close();
+  } catch (e) {
+    useAlert(`No se pudo adjuntar el video: ${e.message}`);
+  } finally {
+    adjuntando.value = false;
+  }
+}
+
+defineExpose({ abrir });
+</script>
+
+<template>
+  <!-- eslint-disable vue/no-bare-strings-in-template, @intlify/vue-i18n/no-raw-text -->
+  <Dialog
+    ref="dialogo"
+    title="Videos de las propiedades"
+    description="Elige uno o varios y se adjuntan al mensaje; después pulsas Enviar. Son los que se subieron en Propiedades, en «Ficha y archivos», ya listos para WhatsApp."
+    :confirm-button-label="textoDeAdjuntar(elegidos.length)"
+    cancel-button-label="Cancelar"
+    :disable-confirm-button="!elegidos.length"
+    :is-loading="adjuntando"
+    width="2xl"
+    @confirm="adjuntar"
+    @close="viendo = ''"
+  >
+    <div class="relative">
+      <Icon
+        icon="i-lucide-search"
+        class="absolute -translate-y-1/2 pointer-events-none top-1/2 ltr:left-3 rtl:right-3 size-4 text-n-slate-10"
+      />
+      <input
+        v-model="busqueda"
+        type="search"
+        placeholder="Buscar por título, distrito, calle o código"
+        class="w-full h-9 mb-0 text-sm border rounded-lg outline-none ltr:pl-9 rtl:pr-9 bg-n-alpha-black2 border-n-weak text-n-slate-12 placeholder:text-n-slate-10 focus:border-n-brand"
+      />
+    </div>
+
+    <p v-if="cargando" class="mb-0 text-sm text-n-slate-10">
+      Leyendo las propiedades…
+    </p>
+    <p v-else-if="error" class="mb-0 text-sm text-n-ruby-11">{{ error }}</p>
+    <p v-else-if="!hayVideos" class="mb-0 text-sm text-n-slate-10">
+      Ninguna propiedad tiene videos todavía. Se suben en Propiedades, en la
+      pestaña «Ficha y archivos».
+    </p>
+    <p v-else-if="!lista.length" class="mb-0 text-sm text-n-slate-10">
+      Ninguna propiedad con video coincide con «{{ busqueda }}».
+    </p>
+
+    <div
+      v-else
+      class="flex flex-col gap-4 overflow-y-auto max-h-[55vh] ltr:pr-1 rtl:pl-1"
+    >
+      <section v-for="p in lista" :key="`${p.site}/${p.id}`">
+        <header class="flex items-center gap-3 mb-2">
+          <img
+            v-if="p.portada"
+            :src="p.portada"
+            alt=""
+            loading="lazy"
+            class="flex-shrink-0 object-cover rounded-md size-10"
+          />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium truncate text-n-slate-12">
+                {{ p.titulo }}
+              </span>
+              <span
+                v-if="p.leInteresa"
+                class="flex-shrink-0 px-1.5 py-0.5 text-xs rounded bg-n-teal-3 text-n-teal-11"
+              >
+                Le interesa a este lead
+              </span>
+            </div>
+            <div class="text-xs truncate text-n-slate-11">
+              {{ subtitulo(p) }} · {{ precioTexto(p) }}
+            </div>
+          </div>
+        </header>
+
+        <div class="grid gap-2 sm:grid-cols-2">
+          <div
+            v-for="v in p.videos"
+            :key="v.id"
+            class="overflow-hidden transition-colors rounded-lg cursor-pointer outline outline-1"
+            :class="
+              estaElegido(v)
+                ? 'outline-2 outline-n-brand bg-n-alpha-2'
+                : 'outline-n-weak hover:bg-n-alpha-1'
+            "
+            role="checkbox"
+            :aria-checked="estaElegido(v)"
+            tabindex="0"
+            @click="alternar(v)"
+            @keydown.enter.prevent="alternar(v)"
+            @keydown.space.prevent="alternar(v)"
+          >
+            <div class="relative bg-black aspect-video">
+              <!-- El primer fotograma hace de miniatura: solo se baja el
+                   principio del video. -->
+              <video
+                v-if="v.url"
+                :src="`${v.url}#t=0.1`"
+                :controls="viendo === claveDeVideo(v)"
+                preload="metadata"
+                playsinline
+                class="object-contain w-full h-full"
+                @click.stop
+              />
+              <button
+                v-if="v.url && viendo !== claveDeVideo(v)"
+                type="button"
+                class="absolute inset-0 flex items-center justify-center w-full h-full text-white bg-black/20 hover:bg-black/40"
+                aria-label="Ver el video"
+                @click.stop="viendo = claveDeVideo(v)"
+              >
+                <Icon icon="i-lucide-play" class="size-8" />
+              </button>
+              <span
+                v-if="estaElegido(v)"
+                class="absolute flex items-center justify-center text-white rounded-full pointer-events-none top-2 ltr:right-2 rtl:left-2 size-6 bg-n-brand"
+              >
+                <Icon icon="i-lucide-check" class="size-4" />
+              </span>
+            </div>
+            <div class="flex items-center justify-between gap-2 px-3 py-2">
+              <span class="text-sm truncate text-n-slate-12">
+                {{ v.nombre }}
+              </span>
+              <span class="flex-shrink-0 text-xs text-n-slate-11">
+                {{ tamanoLegible(v.bytes) }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </Dialog>
+</template>
