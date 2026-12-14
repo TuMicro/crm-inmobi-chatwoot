@@ -1,4 +1,4 @@
-// [turuta] Adjuntos que prepara nuestra API (14/12, docs/41 en crm-inmobi).
+// [turuta] Adjuntos que prepara nuestra API (14/12, docs/42 en crm-inmobi).
 //
 // Chatwoot rechazaba en el chat un video de mas de 16 MB («El archivo supera
 // el limite…») y en una macro la subida fallaba. Ahora una foto o un video que
