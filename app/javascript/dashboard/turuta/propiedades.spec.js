@@ -412,8 +412,10 @@ describe('los archivos', () => {
     expect(problemaConElArchivo(f('a.MOV', 'video/quicktime', mb(5)))).toBe('');
     expect(problemaConElArchivo(f('a.jpg', 'image/jpeg', mb(3)))).toBe('');
     expect(problemaConElArchivo(f('a.pdf', '', mb(3)))).toBe('');
-    expect(problemaConElArchivo(f('a.mp4', 'video/mp4', mb(600)))).toMatch(
-      /500 MB.*YouTube/
+    // El tope de un video es nuestro, no de WhatsApp: 2 GB (eran 500 MB).
+    expect(problemaConElArchivo(f('a.mp4', 'video/mp4', mb(599)))).toBe('');
+    expect(problemaConElArchivo(f('a.mp4', 'video/mp4', mb(2500)))).toMatch(
+      /Pesa 2\.4 GB y el máximo es 2 GB.*YouTube/
     );
     expect(problemaConElArchivo(f('a.pdf', 'application/pdf', mb(41)))).toMatch(
       /40 MB/
@@ -439,6 +441,8 @@ describe('los archivos', () => {
   it('tamanoLegible', () => {
     expect(tamanoLegible(850 * 1024)).toBe('850 KB');
     expect(tamanoLegible(4.2 * 1024 * 1024)).toBe('4.2 MB');
+    expect(tamanoLegible(599 * 1024 * 1024)).toBe('599.0 MB');
+    expect(tamanoLegible(1.5 * 1024 * 1024 * 1024)).toBe('1.5 GB');
   });
 });
 

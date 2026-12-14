@@ -1,11 +1,12 @@
 <script setup>
 // [turuta] Lo que se esta preparando en nuestra API para adjuntarlo al
 // mensaje (un video de mas de 16 MB que se comprime): el nombre, por donde
-// va y como cancelarlo. Al terminar pasa a ser un adjunto normal. Ver
-// adjuntos.js.
+// va (subiendo, esperando turno, comprimiendo con su tanto por ciento) y como
+// cancelarlo. Al terminar pasa a ser un adjunto normal, o varios si el video
+// era largo. Ver adjuntos.js.
 import Button from 'dashboard/components-next/button/Button.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
-import { textoDeAvance } from './adjuntos';
+import { anchoDeAvance, textoDeAvance } from './adjuntos';
 
 defineProps({
   items: { type: Array, default: () => [] },
@@ -38,10 +39,12 @@ const emit = defineEmits(['cancelar']);
         <div class="h-1 mt-1 overflow-hidden rounded-full bg-n-slate-5">
           <div
             class="h-full rounded-full bg-n-blue-9 transition-all"
-            :class="{ 'animate-pulse': item.fase !== 'subiendo' }"
-            :style="{
-              width: `${item.fase === 'subiendo' ? item.progreso : 100}%`,
+            :class="{
+              'animate-pulse': !['subiendo', 'comprimiendo'].includes(
+                item.fase
+              ),
             }"
+            :style="{ width: `${anchoDeAvance(item)}%` }"
           />
         </div>
       </div>
@@ -55,7 +58,8 @@ const emit = defineEmits(['cancelar']);
       />
     </div>
     <p class="mb-0 text-xs text-n-slate-10">
-      Se adjunta solo al terminar. No cambies de chat mientras tanto.
+      Se adjunta solo al terminar. Puedes atender otros chats mientras tanto; no
+      recargues la página.
     </p>
   </div>
 </template>

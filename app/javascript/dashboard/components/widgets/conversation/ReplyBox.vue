@@ -69,10 +69,11 @@ import VideosDePropiedades from 'dashboard/turuta/VideosDePropiedades.vue';
 import { leadAppConfig } from 'dashboard/turuta/leadApp';
 import {
   adjuntoDeBlob,
+  pieDeAdjunto,
   prepararEnLaApi,
   problemaAlPreparar,
   sePrepara,
-  textoDeAhorro,
+  textoDeListo,
 } from 'dashboard/turuta/adjuntos';
 const EmojiIconPicker = defineAsyncComponent(
   () =>
@@ -140,6 +141,9 @@ export default {
       attachedFiles: [],
       // [turuta] Lo que nuestra API esta preparando para adjuntarlo (adjuntos.js).
       turutaPreparando: [],
+      // [turuta] Lo que acabo de prepararse para un chat mientras se atendia
+      // otro, por chat: se adjunta al volver a el.
+      turutaListos: {},
       isRecordingAudio: false,
       recordingAudioState: '',
       recordingAudioDurationText: '',
@@ -584,6 +588,9 @@ export default {
       if (conversationId !== oldConversationId) {
         this.switchDraftContext(conversationId, this.effectiveReplyMode);
         this.resetRecorderAndClearAttachments();
+        // [turuta] Lo que se termino de comprimir para este chat mientras
+        // se atendia otro.
+        this.turutaAdjuntarLoListo(conversationId);
       }
     },
     message() {
@@ -949,6 +956,11 @@ export default {
     },
     sendMessageAsMultipleMessages(message, copilotAcceptedMessage = '') {
       const messages = this.getMultipleMessagesPayload(message);
+      // [turuta] Las partes de un video largo, de una en una.
+      if (this.attachedFiles.some(a => a.turutaParte)) {
+        this.turutaEnviarEnOrden(messages, copilotAcceptedMessage);
+        return;
+      }
       messages.forEach(messagePayload => {
         this.sendMessage(
           messagePayload,
@@ -1027,16 +1039,16 @@ export default {
         this.confirmOnSendReply();
       }
     },
+    // [turuta] `accion`: con turutaCrearMensajeYEsperar no vuelve hasta que
+    // el mensaje esta creado (turutaEnviarEnOrden).
     async sendMessage(
       messagePayload,
       editorMessage = '',
-      copilotAcceptedMessage = ''
+      copilotAcceptedMessage = '',
+      accion = 'createPendingMessageAndSend'
     ) {
       try {
-        await this.$store.dispatch(
-          'createPendingMessageAndSend',
-          messagePayload
-        );
+        await this.$store.dispatch(accion, messagePayload);
         emitter.emit(BUS_EVENTS.SCROLL_TO_MESSAGE);
         emitter.emit(BUS_EVENTS.MESSAGE_SENT);
         this.removeFromDraft();
@@ -1199,8 +1211,9 @@ export default {
     },
     // [turuta] Lo llama fileUploadMixin cuando un archivo pesa mas de lo que
     // deja el canal. Una foto o un video no se rechaza: nuestra API lo
-    // comprime (un video, en un par de minutos) y lo deja en Chatwoot, y aqui
-    // se adjunta su blob. Devuelve si se hizo cargo.
+    // comprime (un video, en unos minutos) y lo deja en Chatwoot, y aqui se
+    // adjunta su blob; un video largo, en varias partes. Devuelve si se hizo
+    // cargo.
     turutaPrepararAdjunto(file) {
       const original = file?.file || file;
       const config = this.turutaConfig;
@@ -1220,7 +1233,10 @@ export default {
         avance => {
           const item = this.turutaPreparando.find(x => x.id === id);
           if (item) Object.assign(item, avance);
-        }
+        },
+        // En el chat, un video que dura demasiado para caber en 16 MB sale
+        // en varias partes en vez de rechazarse.
+        { partes: true }
       );
       this.turutaPreparando.push({
         id,
@@ -1232,16 +1248,24 @@ export default {
       });
       promesa
         .then(r => {
-          // Los adjuntos son del chat abierto: si ya es otro, no se cuela.
+          // Los adjuntos son del chat abierto. Comprimir tarda minutos: si
+          // entretanto se abrio otro, no se cuela en ese ni se pierde; se
+          // guarda y se adjunta al volver (turutaAdjuntarLoListo).
           if (this.currentChat?.id !== chatId) {
+            this.turutaListos[chatId] = [
+              ...(this.turutaListos[chatId] || []),
+              ...r.partes,
+            ];
             useAlert(
-              `«${original.name}» ya estaba listo, pero cambiaste de chat. Vuelve a adjuntarlo en el chat donde lo quieras mandar.`
+              `«${original.name}» ya está listo. Vuelve al chat donde lo adjuntaste: estará ahí para enviarlo.`
             );
             return;
           }
-          this.turutaAdjuntarBlob(r, { privado });
-          const ahorro = textoDeAhorro(r);
-          if (ahorro) useAlert(`«${r.nombre}» listo para enviar: ${ahorro}.`);
+          r.partes.forEach(parte =>
+            this.turutaAdjuntarBlob(parte, { privado })
+          );
+          const aviso = textoDeListo(original.name, r);
+          if (aviso) useAlert(aviso);
         })
         .catch(e => {
           if (e.cancelado) return;
@@ -1256,6 +1280,29 @@ export default {
     },
     turutaCancelarAdjunto(id) {
       this.turutaPreparando.find(x => x.id === id)?.cancelar?.();
+    },
+    // [turuta] Al volver a un chat, lo que se termino de preparar para el
+    // mientras se atendia otro.
+    turutaAdjuntarLoListo(chatId) {
+      const listos = this.turutaListos[chatId];
+      if (!listos?.length) return;
+      delete this.turutaListos[chatId];
+      listos.forEach(parte => this.turutaAdjuntarBlob(parte));
+    },
+    // [turuta] Las partes de un video largo se crean de una en una: asi
+    // quedan en orden en el chat y salen en orden hacia WhatsApp. Cada una
+    // lleva ademas su «Parte 2 de 3» (pieDeAdjunto), por si llegan cruzadas.
+    async turutaEnviarEnOrden(messages, copilotAcceptedMessage = '') {
+      // eslint-disable-next-line no-restricted-syntax
+      for (const messagePayload of messages) {
+        // eslint-disable-next-line no-await-in-loop
+        await this.sendMessage(
+          messagePayload,
+          messagePayload.message || '',
+          copilotAcceptedMessage,
+          'turutaCrearMensajeYEsperar'
+        );
+      }
     },
     // [turuta] Adjunta un blob que ya esta en Chatwoot: lo que preparo nuestra
     // API o un video de una propiedad (VideosDePropiedades.vue).
@@ -1293,7 +1340,12 @@ export default {
             conversationId: this.currentChat.id,
             files: [attachedFile],
             private: false,
-            message: caption,
+            // [turuta] Un trozo de un video largo dice cual es: «Parte 2 de
+            // 3». Instagram y TikTok no admiten pie en un adjunto.
+            message:
+              this.isAnInstagramChannel || this.isATiktokChannel
+                ? caption
+                : pieDeAdjunto(caption, attachment),
             sender: this.sender,
             isVoiceMessage: attachment.isVoiceMessage || false,
           };

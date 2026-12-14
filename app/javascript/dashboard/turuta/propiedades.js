@@ -427,10 +427,12 @@ export const ICONO_DE_ARCHIVO = {
   documento: 'i-lucide-file-text',
 };
 
-/** 850 KB, 4.2 MB */
+/** 850 KB, 4.2 MB, 2.4 GB */
 export function tamanoLegible(bytes) {
   const b = Number(bytes) || 0;
   if (b < 1024 * 1024) return `${Math.max(1, Math.round(b / 1024))} KB`;
+  if (b >= 1024 * 1024 * 1024)
+    return `${(b / 1024 / 1024 / 1024).toFixed(1)} GB`;
   return `${(b / 1024 / 1024).toFixed(1)} MB`;
 }
 
@@ -440,7 +442,9 @@ export const MAX_ARCHIVOS = 10;
 export const MAX_PIEZAS = 15;
 
 const MB = 1024 * 1024;
-const SUBIDA_MAX = { imagen: 25 * MB, video: 500 * MB, documento: 40 * MB };
+// El tope de un video es nuestro, no de WhatsApp: lo que decide si cabe en
+// 16 MB es lo que dura. Eran 500 MB hasta el 14/12. Como la API.
+const SUBIDA_MAX = { imagen: 25 * MB, video: 2048 * MB, documento: 40 * MB };
 
 /**
  * Lo que deja elegir el selector de archivos. Con las extensiones además de
@@ -514,7 +518,7 @@ export function problemaConElArchivo(archivo, yaHay = 0) {
   if (archivo.size > SUBIDA_MAX[tipo]) {
     const pesa = `Pesa ${tamanoLegible(archivo.size)}`;
     if (tipo === 'video')
-      return `${pesa} y el máximo es 500 MB. Recórtalo, o súbelo a YouTube y pega el enlace.`;
+      return `${pesa} y el máximo es 2 GB. Recórtalo, o súbelo a YouTube y pega el enlace.`;
     if (tipo === 'documento')
       return `${pesa} y el máximo para un PDF es 40 MB.`;
     return `${pesa} y el máximo para una foto es 25 MB.`;

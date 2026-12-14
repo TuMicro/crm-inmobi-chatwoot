@@ -55,7 +55,7 @@ export default {
         this.uploadState = 'failed';
         this.label = this.$t('AUTOMATION.ATTACHMENT.LABEL_UPLOAD_FAILED');
         // [turuta] Si el motivo es nuestro (dura demasiado, pesa mas de
-        // 500 MB), se dice ese y no «inténtelo de nuevo».
+        // 2 GB), se dice ese y no «inténtelo de nuevo».
         useAlert(
           error?.turuta
             ? error.message
@@ -82,7 +82,9 @@ export default {
             this.label = textoDeAvance(avance);
           }
         );
-        return (await promesa).blobId;
+        // En una macro va un solo video: uno que dura demasiado no se parte,
+        // la API lo rechaza con el motivo.
+        return (await promesa).partes[0].blobId;
       } catch (e) {
         throw Object.assign(
           new Error(`No se pudo preparar «${file.name}»: ${e.message}`),

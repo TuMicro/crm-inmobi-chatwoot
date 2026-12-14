@@ -8,6 +8,11 @@
 // macro. Y los videos de las propiedades, que ya estan preparados, se pueden
 // elegir desde el chat sin tenerlos en el computador.
 //
+// Un video puede pesar hasta 2 GB, y comprimirlo tarda minutos: la API
+// responde en cuanto le llega, con un trabajo, y aqui se le pregunta por donde
+// va. Uno que dura demasiado para caber en los 16 MB de WhatsApp sale, en el
+// chat, en varias partes.
+//
 // Lo que no toca la red son funciones puras: adjuntos.spec.js.
 
 import { filtrar, problemaConElArchivo, tipoDeArchivo } from './propiedades';
@@ -29,7 +34,7 @@ export function pesaDeMas(archivo) {
   return !!WHATSAPP_MAX_MB[tipo] && archivo.size > WHATSAPP_MAX_MB[tipo] * MB;
 }
 
-/** Por que no se puede preparar (pesa mas de 500 MB, HEIC…), o ''. */
+/** Por que no se puede preparar (pesa mas de 2 GB, HEIC…), o ''. */
 export const problemaAlPreparar = archivo => problemaConElArchivo(archivo);
 
 /**
@@ -50,13 +55,45 @@ export function adjuntoDeBlob(r, { chatId, privado = false, miniatura } = {}) {
     thumb: miniatura,
     blobSignedId: r.blobId,
     isVoiceMessage: false,
+    // Si es un trozo de un video largo: «Parte 2 de 3». WhatsApp no enseña el
+    // nombre de un video, asi que va como pie del mensaje (pieDeAdjunto).
+    turutaParte: r.de > 1 ? `Parte ${r.parte} de ${r.de}` : '',
   };
 }
 
-/** Lo que se dice mientras un archivo se prepara. */
-export function textoDeAvance({ fase, progreso } = {}) {
+/**
+ * El pie con el que sale un adjunto por WhatsApp: lo que escribio el asesor
+ * y, si es un trozo de un video largo, cual es.
+ */
+export const pieDeAdjunto = (texto, adjunto) =>
+  [texto, adjunto?.turutaParte].filter(Boolean).join('\n\n');
+
+/**
+ * Lo que se dice mientras un archivo se prepara. Las fases: subiendo (al
+ * servidor), en-cola (hay otro video delante), comprimiendo y guardando.
+ */
+export function textoDeAvance({ fase, progreso = 0, parte = 1, de = 1 } = {}) {
   if (fase === 'subiendo' && progreso < 100) return `Subiendo ${progreso} %`;
-  return 'Comprimiendo para WhatsApp… puede tardar un par de minutos';
+  if (fase === 'en-cola')
+    return 'Esperando su turno: se está comprimiendo otro video';
+  if (fase === 'guardando') return 'Guardando…';
+  if (fase === 'comprimiendo') {
+    return de > 1
+      ? `Comprimiendo la parte ${parte} de ${de} · ${progreso} %`
+      : `Comprimiendo para WhatsApp… ${progreso} %`;
+  }
+  return 'Comprimiendo para WhatsApp…';
+}
+
+/**
+ * Lo ancho de la barra, de 0 a 100: la subida y, despues, la compresion
+ * entera (todas las partes). Donde no se sabe cuanto falta, llena.
+ */
+export function anchoDeAvance({ fase, progreso = 0, parte = 1, de = 1 } = {}) {
+  if (fase === 'subiendo') return progreso;
+  if (fase === 'comprimiendo')
+    return Math.round(((parte - 1) * 100 + progreso) / de);
+  return 100;
 }
 
 /** «62.0 MB → 14.8 MB», para el aviso al terminar. */
@@ -64,6 +101,19 @@ export function textoDeAhorro(r) {
   const mb = b => `${(Number(b) / MB).toFixed(1)} MB`;
   if (!r?.convertido || !r.bytesAntes) return '';
   return `${mb(r.bytesAntes)} → ${mb(r.bytes)}`;
+}
+
+/**
+ * El aviso al terminar: lo que se ahorro o, si el video salio en partes,
+ * cuantas son.
+ */
+export function textoDeListo(nombre, r) {
+  const partes = r?.partes || [];
+  if (partes.length > 1) {
+    return `«${nombre}» es largo para un solo video de WhatsApp: va en ${partes.length} partes, listas para enviar.`;
+  }
+  const ahorro = textoDeAhorro({ ...r, bytes: partes[0]?.bytes });
+  return ahorro ? `«${partes[0].nombre}» listo para enviar: ${ahorro}.` : '';
 }
 
 /** El motivo que da la API (Nest lo manda en `message`, a veces en lista). */
@@ -77,23 +127,93 @@ function motivoDe(cuerpo, estado) {
   return 'el servidor no pudo prepararlo; inténtalo otra vez';
 }
 
+const cancelado = () =>
+  Object.assign(new Error('cancelado'), { cancelado: true });
+
+const espera = ms =>
+  new Promise(resolve => {
+    setTimeout(resolve, ms);
+  });
+
+/** Las veces seguidas que puede fallar la red al preguntar antes de rendirse. */
+const FALLOS_DE_RED = 30;
+
+/**
+ * Pregunta a la API por donde va un trabajo hasta que acaba. Resuelve con
+ * { partes, convertido, bytesAntes, nombre } y rechaza con el motivo. Un
+ * corte de red no lo tumba: el trabajo sigue en el servidor y se vuelve a
+ * preguntar. `sigue` dice si todavia interesa (no se cancelo).
+ */
+export async function seguirTrabajo(
+  config,
+  accountId,
+  id,
+  alAvanzar = () => {},
+  { cada = 2000, sigue = () => true, pedir = (...a) => fetch(...a) } = {}
+) {
+  const url = `${config.api}/dashboard-app/adjuntos/trabajo?accountId=${encodeURIComponent(accountId)}&id=${encodeURIComponent(id)}`;
+  let fallos = 0;
+  for (;;) {
+    if (!sigue()) throw cancelado();
+    let r = null;
+    let cuerpo = {};
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      r = await pedir(url, {
+        headers: { Authorization: `Bearer ${config.token}` },
+      });
+      // eslint-disable-next-line no-await-in-loop
+      cuerpo = await r.json().catch(() => ({}));
+    } catch (e) {
+      r = null;
+    }
+    if (!r || r.status >= 500) {
+      fallos += 1;
+      if (fallos > FALLOS_DE_RED)
+        throw new Error('se cortó la conexión; inténtalo otra vez');
+    } else if (!r.ok) {
+      throw new Error(motivoDe(cuerpo, r.status));
+    } else {
+      fallos = 0;
+      if (cuerpo.estado === 'listo') return cuerpo;
+      if (cuerpo.estado === 'cancelado') throw cancelado();
+      if (cuerpo.estado === 'fallo')
+        throw new Error(cuerpo.problema || motivoDe({}, 500));
+      alAvanzar({
+        fase: cuerpo.estado,
+        parte: cuerpo.parte,
+        de: cuerpo.de,
+        progreso: cuerpo.progreso,
+      });
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await espera(cada);
+  }
+}
+
 /**
  * Sube una foto o un video a la API para que lo prepare y lo deje en
- * Chatwoot. Con XMLHttpRequest y no fetch para poder enseñar el avance.
- * Devuelve la promesa (con { blobId, nombre, bytes, contentType, convertido,
+ * Chatwoot. La subida va con XMLHttpRequest y no fetch, para poder enseñar el
+ * avance; despues se pregunta por el trabajo (seguirTrabajo). Con `partes`
+ * (el chat), un video largo sale en varios. Devuelve la promesa (con
+ * { partes: [{ blobId, nombre, bytes, contentType, parte, de }], convertido,
  * bytesAntes }) y como cancelarla; cancelada, rechaza con `cancelado: true`.
  */
 export function prepararEnLaApi(
   config,
   accountId,
   archivo,
-  alAvanzar = () => {}
+  alAvanzar = () => {},
+  { partes = false, cada = 2000 } = {}
 ) {
   const xhr = new XMLHttpRequest();
-  const promesa = new Promise((resolve, reject) => {
+  let seCancelo = false;
+  let trabajo = '';
+  const subida = new Promise((resolve, reject) => {
     const datos = new FormData();
     // Los campos antes que el archivo: asi el servidor los tiene al leerlo.
     datos.append('accountId', String(accountId));
+    datos.append('partes', partes ? '1' : '0');
     datos.append('archivo', archivo);
     xhr.open('POST', `${config.api}/dashboard-app/adjuntos/preparar`);
     xhr.setRequestHeader('Authorization', `Bearer ${config.token}`);
@@ -112,19 +232,41 @@ export function prepararEnLaApi(
       } catch (e) {
         cuerpo = {};
       }
-      if (xhr.status >= 200 && xhr.status < 300 && cuerpo.blobId) {
-        resolve(cuerpo);
+      if (xhr.status >= 200 && xhr.status < 300 && cuerpo.trabajo) {
+        resolve(cuerpo.trabajo);
       } else {
         reject(new Error(motivoDe(cuerpo, xhr.status)));
       }
     };
     xhr.onerror = () =>
       reject(new Error('se cortó la conexión; inténtalo otra vez'));
-    xhr.onabort = () =>
-      reject(Object.assign(new Error('cancelado'), { cancelado: true }));
+    xhr.onabort = () => reject(cancelado());
     xhr.send(datos);
   });
-  return { promesa, cancelar: () => xhr.abort() };
+  const promesa = subida.then(id => {
+    trabajo = id;
+    return seguirTrabajo(config, accountId, id, alAvanzar, {
+      cada,
+      sigue: () => !seCancelo,
+    });
+  });
+  const cancelar = () => {
+    seCancelo = true;
+    if (!trabajo) {
+      xhr.abort();
+      return;
+    }
+    // Ya esta en el servidor: que deje de comprimir. Si no llega, da igual.
+    fetch(`${config.api}/dashboard-app/adjuntos/cancelar`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ accountId: Number(accountId), id: trabajo }),
+    }).catch(() => {});
+  };
+  return { promesa, cancelar };
 }
 
 /**

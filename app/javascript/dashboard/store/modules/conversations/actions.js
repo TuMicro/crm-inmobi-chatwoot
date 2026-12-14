@@ -296,6 +296,13 @@ const actions = {
     dispatch('sendMessageWithData', pendingMessage);
   },
 
+  // [turuta] Como createPendingMessageAndSend, pero espera a que el mensaje
+  // se cree: las partes de un video largo salen de una en una, en orden.
+  turutaCrearMensajeYEsperar: async ({ dispatch }, data) => {
+    const pendingMessage = createPendingMessage(data);
+    await dispatch('sendMessageWithData', pendingMessage);
+  },
+
   sendMessageWithData: async ({ commit }, pendingMessage) => {
     const { conversation_id: conversationId, id } = pendingMessage;
     try {

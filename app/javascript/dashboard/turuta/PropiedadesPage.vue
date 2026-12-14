@@ -379,7 +379,7 @@ function enviarArchivo(s) {
     xhr.upload.onprogress = e => {
       if (!e.lengthComputable) return;
       s.progreso = Math.round((e.loaded * 100) / e.total);
-      // Subido: ahora el servidor lo prepara (un video, un par de minutos).
+      // Subido: ahora el servidor lo prepara (un video, unos minutos).
       if (s.progreso >= 100) s.fase = 'preparando';
     };
     xhr.onload = () => {
@@ -459,7 +459,7 @@ function textoDeSubida(s) {
   if (s.fase === 'esperando') return 'En cola';
   if (s.fase === 'subiendo') return `Subiendo ${s.progreso} %`;
   return s.tipo === 'video'
-    ? 'Preparando para WhatsApp… un video pesado tarda un par de minutos'
+    ? 'Preparando para WhatsApp… un video pesado tarda unos minutos'
     : 'Preparando…';
 }
 
