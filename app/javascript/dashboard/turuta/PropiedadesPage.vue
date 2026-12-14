@@ -972,7 +972,7 @@ const TITULO = 'mb-0 text-base font-medium text-n-slate-12';
                 type="search"
                 placeholder="Buscar por distrito, calle o código"
                 :class="AREA"
-                class="h-9 ltr:pl-9 rtl:pr-9"
+                class="reset-base m-0 h-9 !py-0 ltr:!pl-9 rtl:!pr-9"
               />
             </div>
             <div class="flex flex-wrap items-center gap-2 mt-3">

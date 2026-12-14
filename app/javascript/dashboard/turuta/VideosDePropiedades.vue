@@ -5,7 +5,11 @@
 // (menos de 16 MB). La propiedad que le interesa al lead sale la primera.
 // Cada video elegido lo sube nuestra API a Chatwoot y aqui solo se adjunta
 // su blob: no pasa por el navegador. Ver adjuntos.js.
-import { computed, ref } from 'vue';
+//
+// Pulsar un video lo elige (toda la tarjeta, con su marca arriba a la
+// derecha); verlo antes es aparte, con el boton «Ver». Al reves no habia forma
+// facil de elegir: el clic lo reproducia.
+import { computed, nextTick, ref } from 'vue';
 import { useMapGetter } from 'dashboard/composables/store';
 import { useAlert } from 'dashboard/composables';
 import Dialog from 'dashboard/components-next/dialog/Dialog.vue';
@@ -57,6 +61,30 @@ function alternar(v) {
     : [...elegidos.value, clave];
 }
 
+// Los <video> de las tarjetas, por su clave, para reproducirlos y pararlos.
+const elementos = new Map();
+function guardarVideo(v, el) {
+  if (el) elementos.set(claveDeVideo(v), el);
+  else elementos.delete(claveDeVideo(v));
+}
+
+function dejarDeVer() {
+  elementos.get(viendo.value)?.pause?.();
+  viendo.value = '';
+}
+
+/** Reproduce un video en su tarjeta. Solo uno a la vez. */
+async function ver(v) {
+  dejarDeVer();
+  viendo.value = claveDeVideo(v);
+  await nextTick();
+  // Si el navegador no deja reproducirlo solo, quedan sus controles.
+  elementos
+    .get(viendo.value)
+    ?.play?.()
+    ?.catch?.(() => {});
+}
+
 async function cargar() {
   if (!config.value) {
     error.value = 'Este CRM no tiene conectadas las propiedades.';
@@ -82,7 +110,7 @@ async function cargar() {
 function abrir() {
   busqueda.value = '';
   elegidos.value = [];
-  viendo.value = '';
+  dejarDeVer();
   dialogo.value?.open();
   cargar();
 }
@@ -118,15 +146,18 @@ defineExpose({ abrir });
   <Dialog
     ref="dialogo"
     title="Videos de las propiedades"
-    description="Elige uno o varios y se adjuntan al mensaje; después pulsas Enviar. Son los que se subieron en Propiedades, en «Ficha y archivos», ya listos para WhatsApp."
+    description="Pulsa un video para elegirlo; puedes elegir varios. Con «Ver» lo reproduces antes. Son los que se subieron en Propiedades, en «Ficha y archivos», ya listos para WhatsApp."
     :confirm-button-label="textoDeAdjuntar(elegidos.length)"
     cancel-button-label="Cancelar"
     :disable-confirm-button="!elegidos.length"
     :is-loading="adjuntando"
     width="2xl"
     @confirm="adjuntar"
-    @close="viendo = ''"
+    @close="dejarDeVer"
   >
+    <!-- `reset-base`: sin el, el estilo general de los campos de Chatwoot
+         (_base.scss) pisa el alto, el margen y el relleno, y la lupa caia
+         encima del texto. -->
     <div class="relative">
       <Icon
         icon="i-lucide-search"
@@ -136,7 +167,7 @@ defineExpose({ abrir });
         v-model="busqueda"
         type="search"
         placeholder="Buscar por título, distrito, calle o código"
-        class="w-full h-9 mb-0 text-sm border rounded-lg outline-none ltr:pl-9 rtl:pr-9 bg-n-alpha-black2 border-n-weak text-n-slate-12 placeholder:text-n-slate-10 focus:border-n-brand"
+        class="reset-base block w-full h-9 m-0 py-0 ltr:pl-9 ltr:pr-3 rtl:pr-9 rtl:pl-3 text-sm rounded-lg border-0 outline outline-1 -outline-offset-1 outline-n-weak hover:outline-n-slate-6 focus:outline-n-brand bg-n-alpha-black2 text-n-slate-12 placeholder:text-n-slate-10"
       />
     </div>
 
@@ -184,17 +215,20 @@ defineExpose({ abrir });
         </header>
 
         <div class="grid gap-2 sm:grid-cols-2">
+          <!-- Toda la tarjeta elige el video. Verlo es aparte: el boton
+               «Ver», que no lo elige. -->
           <div
             v-for="v in p.videos"
             :key="v.id"
-            class="overflow-hidden transition-colors rounded-lg cursor-pointer outline outline-1"
+            class="overflow-hidden transition-colors rounded-lg cursor-pointer outline"
             :class="
               estaElegido(v)
                 ? 'outline-2 outline-n-brand bg-n-alpha-2'
-                : 'outline-n-weak hover:bg-n-alpha-1'
+                : 'outline-1 outline-n-weak hover:outline-n-slate-7 hover:bg-n-alpha-1'
             "
             role="checkbox"
             :aria-checked="estaElegido(v)"
+            :aria-label="`Elegir ${v.nombre}`"
             tabindex="0"
             @click="alternar(v)"
             @keydown.enter.prevent="alternar(v)"
@@ -202,38 +236,56 @@ defineExpose({ abrir });
           >
             <div class="relative bg-black aspect-video">
               <!-- El primer fotograma hace de miniatura: solo se baja el
-                   principio del video. -->
+                   principio del video. Mientras no se esta viendo, el clic
+                   lo atraviesa y elige la tarjeta; viendose, es de sus
+                   controles (pausa, volumen) y no cambia lo elegido. -->
               <video
                 v-if="v.url"
+                :ref="el => guardarVideo(v, el)"
                 :src="`${v.url}#t=0.1`"
                 :controls="viendo === claveDeVideo(v)"
                 preload="metadata"
                 playsinline
                 class="object-contain w-full h-full"
+                :class="{ 'pointer-events-none': viendo !== claveDeVideo(v) }"
                 @click.stop
               />
-              <button
-                v-if="v.url && viendo !== claveDeVideo(v)"
-                type="button"
-                class="absolute inset-0 flex items-center justify-center w-full h-full text-white bg-black/20 hover:bg-black/40"
-                aria-label="Ver el video"
-                @click.stop="viendo = claveDeVideo(v)"
-              >
-                <Icon icon="i-lucide-play" class="size-8" />
-              </button>
+              <!-- La marca de elegido, siempre a la vista: vacia o con su
+                   visto. Tambien sirve para elegir mientras se ve el video. -->
               <span
-                v-if="estaElegido(v)"
-                class="absolute flex items-center justify-center text-white rounded-full pointer-events-none top-2 ltr:right-2 rtl:left-2 size-6 bg-n-brand"
+                class="absolute flex items-center justify-center border-2 rounded-full shadow top-2 ltr:right-2 rtl:left-2 size-7"
+                :class="
+                  estaElegido(v)
+                    ? 'bg-n-brand border-n-brand text-white'
+                    : 'bg-black/40 border-white text-transparent'
+                "
               >
                 <Icon icon="i-lucide-check" class="size-4" />
               </span>
+              <button
+                v-if="v.url && viendo !== claveDeVideo(v)"
+                type="button"
+                class="absolute flex items-center gap-1 px-2 py-1 text-xs font-medium text-white rounded-md bottom-2 ltr:left-2 rtl:right-2 bg-black/60 hover:bg-black/80"
+                :aria-label="`Ver ${v.nombre}`"
+                @click.stop="ver(v)"
+                @keydown.enter.stop
+                @keydown.space.stop
+              >
+                <Icon icon="i-lucide-play" class="size-3.5" />
+                Ver
+              </button>
             </div>
             <div class="flex items-center justify-between gap-2 px-3 py-2">
               <span class="text-sm truncate text-n-slate-12">
                 {{ v.nombre }}
               </span>
-              <span class="flex-shrink-0 text-xs text-n-slate-11">
-                {{ tamanoLegible(v.bytes) }}
+              <span class="flex items-center flex-shrink-0 gap-2 text-xs">
+                <span v-if="estaElegido(v)" class="font-medium text-n-brand">
+                  Elegido
+                </span>
+                <span class="text-n-slate-11">
+                  {{ tamanoLegible(v.bytes) }}
+                </span>
               </span>
             </div>
           </div>

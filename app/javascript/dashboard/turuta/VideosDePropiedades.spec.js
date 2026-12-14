@@ -187,6 +187,67 @@ describe('VideosDePropiedades', () => {
     expect(w.find('.dialogo').exists()).toBe(false);
   });
 
+  it('pulsar el video lo elige; verlo es aparte, con «Ver», y no lo elige', async () => {
+    api();
+    const play = vi.fn(() => Promise.resolve());
+    const pause = vi.fn();
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(pause);
+    const w = await montar();
+    const miniatura = i => tarjetas(w)[i].find('.aspect-video');
+    const ver = i => tarjetas(w)[i].find('button');
+
+    // El caso del cliente: el clic en la imagen del video tiene que elegirlo,
+    // no reproducirlo. Y la marca esta a la vista antes de elegir.
+    expect(tarjetas(w)[0].attributes('aria-checked')).toBe('false');
+    await miniatura(0).trigger('click');
+    expect(tarjetas(w)[0].attributes('aria-checked')).toBe('true');
+    expect(tarjetas(w)[0].text()).toContain('Elegido');
+    expect(play).not.toHaveBeenCalled();
+    expect(w.find('.confirmar').text()).toBe('Adjuntar');
+    expect(w.find('.confirmar').attributes('disabled')).toBeUndefined();
+    // Sin verse, el clic atraviesa el video hasta la tarjeta.
+    expect(tarjetas(w)[0].find('video').classes()).toContain(
+      'pointer-events-none'
+    );
+
+    // «Ver» lo reproduce en su tarjeta, con sus controles, y no lo elige.
+    expect(ver(1).text()).toBe('Ver');
+    await ver(1).trigger('click');
+    await flushPromises();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(tarjetas(w)[1].attributes('aria-checked')).toBe('false');
+    const viendo = tarjetas(w)[1].find('video');
+    expect(viendo.attributes('controls')).toBeDefined();
+    expect(viendo.classes()).not.toContain('pointer-events-none');
+    expect(ver(1).exists()).toBe(false);
+    // Pausar con un clic en el video no cambia lo elegido.
+    await viendo.trigger('click');
+    expect(tarjetas(w)[1].attributes('aria-checked')).toBe('false');
+    // Y viendolo, se elige con el resto de la tarjeta (la marca, el nombre).
+    await tarjetas(w)[1].find('.rounded-full').trigger('click');
+    expect(tarjetas(w)[1].attributes('aria-checked')).toBe('true');
+    expect(w.find('.confirmar').text()).toBe('Adjuntar 2 videos');
+
+    // Solo se ve uno a la vez: al ver otro, el anterior se para.
+    await ver(2).trigger('click');
+    await flushPromises();
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(tarjetas(w)[1].find('video').attributes('controls')).toBeUndefined();
+    vi.restoreAllMocks();
+  });
+
+  it('el buscador no hereda el estilo general de los campos de Chatwoot', async () => {
+    api();
+    const w = await montar();
+    // Sin `reset-base`, _base.scss le pisa alto, margen y relleno, y la lupa
+    // cae encima del texto.
+    expect(w.find('input[type="search"]').classes()).toEqual(
+      expect.arrayContaining(['reset-base', 'ltr:pl-9', 'h-9', 'm-0'])
+    );
+  });
+
   it('buscar deja solo las que coinciden, y sin videos lo dice', async () => {
     api();
     const w = await montar();
