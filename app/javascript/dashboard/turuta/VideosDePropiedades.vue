@@ -15,6 +15,14 @@
 // un cliente de verdad abrir el dialogo y desplazar la lista iba a tirones: el
 // navegador abria un reproductor por tarjeta. Ahora solo es un <video> el que
 // se esta viendo.
+//
+// El dialogo va con `solid` (4.17.1-102): sin los desenfoques de Chatwoot.
+// Con ellos, desplazar la lista seguia yendo a tirones en produccion aunque
+// ya no hubiera videos: cada fotograma recalculaba el desenfoque de detras
+// del dialogo (100 px) y el de toda la pantalla (4 px). Medido en el Chrome
+// de un portatil con grafica integrada y pantalla de 2560 px, a un fotograma
+// le costaban 13 ms con ellos y 4 sin ellos, de los 16 que hay. El diseño de
+// las tarjetas (grandes, filas o rejilla) no cambiaba nada: se midio tambien.
 import { computed, nextTick, ref } from 'vue';
 import { useMapGetter } from 'dashboard/composables/store';
 import { useAlert } from 'dashboard/composables';
@@ -169,6 +177,7 @@ defineExpose({ abrir });
     :disable-confirm-button="!elegidos.length"
     :is-loading="adjuntando"
     width="2xl"
+    solid
     @confirm="adjuntar"
     @close="dejarDeVer"
   >
@@ -200,9 +209,11 @@ defineExpose({ abrir });
       Ninguna propiedad con video coincide con «{{ busqueda }}».
     </p>
 
+    <!-- El fondo opaco, el mismo del dialogo: una lista que se desplaza
+         sobre un fondo opaco le cuesta menos al navegador. -->
     <div
       v-else
-      class="flex flex-col gap-4 overflow-y-auto max-h-[55vh] ltr:pr-1 rtl:pl-1"
+      class="flex flex-col gap-4 overflow-y-auto max-h-[55vh] ltr:pr-1 rtl:pl-1 bg-n-solid-2"
     >
       <section v-for="p in lista" :key="`${p.site}/${p.id}`">
         <header class="flex items-center gap-3 mb-2">

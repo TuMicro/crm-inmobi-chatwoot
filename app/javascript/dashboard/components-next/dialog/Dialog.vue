@@ -58,6 +58,15 @@ const props = defineProps({
     default: 'center',
     validator: value => ['center', 'top'].includes(value),
   },
+  // [turuta] Fondo opaco y sin desenfoques (15/12, 4.17.1-102), para un
+  // dialogo con una lista larga dentro. Desplazar la lista obliga a
+  // recalcular en cada fotograma el desenfoque de detras del dialogo y el de
+  // toda la pantalla; medido en una grafica integrada, son dos tercios de lo
+  // que cuesta el fotograma. Ver VideosDePropiedades.vue.
+  solid: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const emit = defineEmits(['confirm', 'close']);
@@ -123,13 +132,15 @@ defineExpose({ open, close });
         maxWidthClass,
         positionClass,
         overflowYAuto ? 'overflow-y-auto' : 'overflow-visible',
+        solid ? 'dialog-solid' : '',
       ]"
       @close.prevent="handleDialogClose"
     >
       <OnClickOutside @trigger="handleClickOutside">
         <form
           ref="dialogContentRef"
-          class="flex flex-col w-full h-auto gap-6 p-6 overflow-visible text-start align-middle transition-all duration-300 ease-in-out transform bg-n-alpha-3 backdrop-blur-[100px] shadow-xl rounded-xl"
+          class="flex flex-col w-full h-auto gap-6 p-6 overflow-visible text-start align-middle transition-all duration-300 ease-in-out transform shadow-xl rounded-xl"
+          :class="solid ? 'bg-n-solid-2' : 'bg-n-alpha-3 backdrop-blur-[100px]'"
           @submit.prevent="confirm"
           @click.stop
         >
@@ -179,6 +190,12 @@ defineExpose({ open, close });
 <style scoped>
 dialog::backdrop {
   @apply bg-n-alpha-black1 backdrop-blur-[4px];
+}
+
+/* [turuta] Con `solid`, lo de detras se oscurece igual pero no se desenfoca. */
+dialog.dialog-solid::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .dialog-position-top {

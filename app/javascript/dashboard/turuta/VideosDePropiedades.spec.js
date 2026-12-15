@@ -21,7 +21,12 @@ vi.mock('dashboard/composables', () => ({
 // El dialogo de Chatwoot usa <dialog>.showModal(), que jsdom no tiene: aqui
 // basta con que se abra, pinte lo de dentro y tenga su boton de confirmar.
 const DialogFalso = {
-  props: ['confirmButtonLabel', 'disableConfirmButton'],
+  // Con sus tipos, como el de verdad: `solid` sin valor es `true`.
+  props: {
+    confirmButtonLabel: String,
+    disableConfirmButton: Boolean,
+    solid: Boolean,
+  },
   emits: ['confirm', 'close'],
   data: () => ({ abierto: false }),
   methods: {
@@ -221,6 +226,17 @@ describe('VideosDePropiedades', () => {
     await tarjetas(w)[1].find('.aspect-video').trigger('click');
     expect(tarjetas(w)[1].attributes('aria-checked')).toBe('true');
     expect(tarjetas(w)[1].find('button').text()).toBe('Ver');
+  });
+
+  // El otro caso del cliente (15/12): ya con miniaturas, desplazar la lista
+  // seguia yendo a tirones. Eran los desenfoques del dialogo de Chatwoot.
+  it('el dialogo va sin desenfoques y la lista se desplaza sobre un fondo opaco', async () => {
+    api();
+    const w = await montar();
+    expect(w.findComponent(DialogFalso).props('solid')).toBe(true);
+    const lista = w.find('.overflow-y-auto');
+    expect(lista.classes()).toContain('bg-n-solid-2');
+    expect(lista.findAll('[role="checkbox"]')).toHaveLength(3);
   });
 
   it('los fondos oscuros usan clases que este Tailwind genera', async () => {
