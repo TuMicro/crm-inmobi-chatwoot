@@ -50,12 +50,14 @@ const DialogFalso = {
   },
 };
 
+// Como los manda la API: cada video con su miniatura, un JPG pequeño.
 const video = (id, nombre) => ({
   id,
   tipo: 'video',
   nombre,
   bytes: 12 * 1024 * 1024,
   url: `https://almacen/${id}.mp4`,
+  miniatura: `https://almacen/${id}.mp4.jpg`,
 });
 
 const PROPIEDADES = [
@@ -187,12 +189,59 @@ describe('VideosDePropiedades', () => {
     expect(w.find('.dialogo').exists()).toBe(false);
   });
 
+  // El caso del cliente (15/12): con sus videos de verdad, abrir el dialogo y
+  // desplazar la lista iba a tirones, porque cada tarjeta era un <video>.
+  it('las tarjetas enseñan miniaturas: no hay un reproductor por video', async () => {
+    api();
+    const w = await montar();
+    expect(w.findAll('video')).toHaveLength(0);
+    const imagenes = w.findAll('.aspect-video img');
+    expect(imagenes.map(i => i.attributes('src'))).toEqual([
+      'https://almacen/v1.mp4.jpg',
+      'https://almacen/v2.mp4.jpg',
+      'https://almacen/v3.mp4.jpg',
+    ]);
+    // Solo se bajan las que se ven, y se decodifican aparte.
+    expect(imagenes[0].attributes('loading')).toBe('lazy');
+    expect(imagenes[0].attributes('decoding')).toBe('async');
+  });
+
+  it('un video sin miniatura enseña un icono, no un reproductor', async () => {
+    // Uno de antes, sin el campo; y otro cuya miniatura todavia no existe.
+    const { miniatura, ...sinCampo } = video('v1', 'recorrido.mp4');
+    api([{ ...PROPIEDADES[0], archivos: [sinCampo, video('v9', 'otro.mp4')] }]);
+    const w = await montar();
+    expect(miniatura).toBeTruthy();
+    expect(tarjetas(w)[0].find('img').exists()).toBe(false);
+    expect(tarjetas(w)[0].find('icon-stub').exists()).toBe(true);
+    await tarjetas(w)[1].find('img').trigger('error');
+    expect(tarjetas(w)[1].find('img').exists()).toBe(false);
+    expect(w.findAll('video')).toHaveLength(0);
+    // Se pueden elegir y ver igual.
+    await tarjetas(w)[1].find('.aspect-video').trigger('click');
+    expect(tarjetas(w)[1].attributes('aria-checked')).toBe('true');
+    expect(tarjetas(w)[1].find('button').text()).toBe('Ver');
+  });
+
+  it('los fondos oscuros usan clases que este Tailwind genera', async () => {
+    api();
+    const w = await montar();
+    // `bg-black` aqui no existe (black es una escala): la caja salia blanca y
+    // «Ver», letras blancas sin fondo, no se veia.
+    expect(w.html()).not.toMatch(/[\s":]bg-black[\s"/]/);
+    expect(tarjetas(w)[0].find('.aspect-video').classes()).toContain(
+      'bg-n-black'
+    );
+    expect(tarjetas(w)[0].find('button').classes()).toContain('bg-n-black/60');
+  });
+
   it('pulsar el video lo elige; verlo es aparte, con «Ver», y no lo elige', async () => {
     api();
     const play = vi.fn(() => Promise.resolve());
     const pause = vi.fn();
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(pause);
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
     const w = await montar();
     const miniatura = i => tarjetas(w)[i].find('.aspect-video');
     const ver = i => tarjetas(w)[i].find('button');
@@ -206,10 +255,11 @@ describe('VideosDePropiedades', () => {
     expect(play).not.toHaveBeenCalled();
     expect(w.find('.confirmar').text()).toBe('Adjuntar');
     expect(w.find('.confirmar').attributes('disabled')).toBeUndefined();
-    // Sin verse, el clic atraviesa el video hasta la tarjeta.
-    expect(tarjetas(w)[0].find('video').classes()).toContain(
-      'pointer-events-none'
-    );
+    // Sin verse es una imagen: el clic llega a la tarjeta.
+    await tarjetas(w)[0].find('img').trigger('click');
+    expect(tarjetas(w)[0].attributes('aria-checked')).toBe('false');
+    await tarjetas(w)[0].find('img').trigger('click');
+    expect(tarjetas(w)[0].attributes('aria-checked')).toBe('true');
 
     // «Ver» lo reproduce en su tarjeta, con sus controles, y no lo elige.
     expect(ver(1).text()).toBe('Ver');
@@ -217,9 +267,14 @@ describe('VideosDePropiedades', () => {
     await flushPromises();
     expect(play).toHaveBeenCalledTimes(1);
     expect(tarjetas(w)[1].attributes('aria-checked')).toBe('false');
+    // El unico reproductor es el de ese video, entero y con su miniatura
+    // mientras carga.
+    expect(w.findAll('video')).toHaveLength(1);
     const viendo = tarjetas(w)[1].find('video');
     expect(viendo.attributes('controls')).toBeDefined();
-    expect(viendo.classes()).not.toContain('pointer-events-none');
+    expect(viendo.attributes('src')).toBe('https://almacen/v2.mp4');
+    expect(viendo.attributes('poster')).toBe('https://almacen/v2.mp4.jpg');
+    expect(tarjetas(w)[1].find('img').exists()).toBe(false);
     expect(ver(1).exists()).toBe(false);
     // Pausar con un clic en el video no cambia lo elegido.
     await viendo.trigger('click');
@@ -234,7 +289,22 @@ describe('VideosDePropiedades', () => {
     await flushPromises();
     expect(pause).toHaveBeenCalledTimes(1);
     expect(play).toHaveBeenCalledTimes(2);
-    expect(tarjetas(w)[1].find('video').attributes('controls')).toBeUndefined();
+    expect(w.findAll('video')).toHaveLength(1);
+    expect(tarjetas(w)[2].find('video').attributes('src')).toBe(
+      'https://almacen/v3.mp4'
+    );
+    // El anterior vuelve a ser su miniatura, con su «Ver».
+    expect(tarjetas(w)[1].find('video').exists()).toBe(false);
+    expect(tarjetas(w)[1].find('img').exists()).toBe(true);
+    expect(ver(1).text()).toBe('Ver');
+
+    // Al cerrar el dialogo se para y no queda ningun reproductor.
+    w.findComponent(DialogFalso).vm.close();
+    await flushPromises();
+    expect(pause).toHaveBeenCalledTimes(2);
+    w.vm.abrir();
+    await flushPromises();
+    expect(w.findAll('video')).toHaveLength(0);
     vi.restoreAllMocks();
   });
 

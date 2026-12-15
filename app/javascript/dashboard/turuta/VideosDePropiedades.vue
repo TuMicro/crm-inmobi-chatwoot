@@ -9,6 +9,12 @@
 // Pulsar un video lo elige (toda la tarjeta, con su marca arriba a la
 // derecha); verlo antes es aparte, con el boton «Ver». Al reves no habia forma
 // facil de elegir: el clic lo reproducia.
+//
+// Cada tarjeta ensena la miniatura del video, una imagen que hace nuestra API
+// (15/12, 4.17.1-101). Antes cada tarjeta era un <video>, y con los videos de
+// un cliente de verdad abrir el dialogo y desplazar la lista iba a tirones: el
+// navegador abria un reproductor por tarjeta. Ahora solo es un <video> el que
+// se esta viendo.
 import { computed, nextTick, ref } from 'vue';
 import { useMapGetter } from 'dashboard/composables/store';
 import { useAlert } from 'dashboard/composables';
@@ -61,15 +67,28 @@ function alternar(v) {
     : [...elegidos.value, clave];
 }
 
-// Los <video> de las tarjetas, por su clave, para reproducirlos y pararlos.
-const elementos = new Map();
-function guardarVideo(v, el) {
-  if (el) elementos.set(claveDeVideo(v), el);
-  else elementos.delete(claveDeVideo(v));
+// Los videos cuya miniatura no cargo (uno de antes, al que la API todavia no
+// se la hizo): ensenan un icono.
+const sinMiniatura = ref([]);
+const tieneMiniatura = v =>
+  !!v.miniatura && !sinMiniatura.value.includes(claveDeVideo(v));
+function miniaturaRota(v) {
+  sinMiniatura.value = [...sinMiniatura.value, claveDeVideo(v)];
+}
+
+// El unico <video> que hay: el que se esta viendo.
+let reproductor = null;
+function guardarReproductor(el) {
+  reproductor = el;
 }
 
 function dejarDeVer() {
-  elementos.get(viendo.value)?.pause?.();
+  if (reproductor) {
+    reproductor.pause();
+    // Sin esto el navegador lo sigue bajando aunque ya no se vea.
+    reproductor.removeAttribute('src');
+    reproductor.load();
+  }
   viendo.value = '';
 }
 
@@ -79,10 +98,7 @@ async function ver(v) {
   viendo.value = claveDeVideo(v);
   await nextTick();
   // Si el navegador no deja reproducirlo solo, quedan sus controles.
-  elementos
-    .get(viendo.value)
-    ?.play?.()
-    ?.catch?.(() => {});
+  reproductor?.play?.()?.catch?.(() => {});
 }
 
 async function cargar() {
@@ -110,6 +126,7 @@ async function cargar() {
 function abrir() {
   busqueda.value = '';
   elegidos.value = [];
+  sinMiniatura.value = [];
   dejarDeVer();
   dialogo.value?.open();
   cargar();
@@ -194,6 +211,7 @@ defineExpose({ abrir });
             :src="p.portada"
             alt=""
             loading="lazy"
+            decoding="async"
             class="flex-shrink-0 object-cover rounded-md size-10"
           />
           <div class="min-w-0">
@@ -234,22 +252,41 @@ defineExpose({ abrir });
             @keydown.enter.prevent="alternar(v)"
             @keydown.space.prevent="alternar(v)"
           >
-            <div class="relative bg-black aspect-video">
-              <!-- El primer fotograma hace de miniatura: solo se baja el
-                   principio del video. Mientras no se esta viendo, el clic
-                   lo atraviesa y elige la tarjeta; viendose, es de sus
-                   controles (pausa, volumen) y no cambia lo elegido. -->
+            <!-- Los fondos oscuros son `bg-n-black`: en este Tailwind
+                 `bg-black` no existe (black es una escala, black-900), y
+                 con el la caja salia blanca y «Ver» no se veia. -->
+            <div class="relative bg-n-black aspect-video">
+              <!-- Solo el que se esta viendo es un <video>: sus clics son de
+                   sus controles (pausa, volumen) y no cambian lo elegido. -->
               <video
-                v-if="v.url"
-                :ref="el => guardarVideo(v, el)"
-                :src="`${v.url}#t=0.1`"
-                :controls="viendo === claveDeVideo(v)"
-                preload="metadata"
+                v-if="v.url && viendo === claveDeVideo(v)"
+                :ref="guardarReproductor"
+                :src="v.url"
+                :poster="tieneMiniatura(v) ? v.miniatura : undefined"
+                controls
                 playsinline
+                preload="auto"
                 class="object-contain w-full h-full"
-                :class="{ 'pointer-events-none': viendo !== claveDeVideo(v) }"
                 @click.stop
               />
+              <!-- Los demas, su miniatura: una imagen de pocos KB. El clic
+                   la atraviesa y elige la tarjeta. -->
+              <img
+                v-else-if="tieneMiniatura(v)"
+                :src="v.miniatura"
+                alt=""
+                loading="lazy"
+                decoding="async"
+                draggable="false"
+                class="object-contain w-full h-full"
+                @error="miniaturaRota(v)"
+              />
+              <span
+                v-else
+                class="flex items-center justify-center w-full h-full text-white/50"
+              >
+                <Icon icon="i-lucide-video" class="size-8" />
+              </span>
               <!-- La marca de elegido, siempre a la vista: vacia o con su
                    visto. Tambien sirve para elegir mientras se ve el video. -->
               <span
@@ -257,7 +294,7 @@ defineExpose({ abrir });
                 :class="
                   estaElegido(v)
                     ? 'bg-n-brand border-n-brand text-white'
-                    : 'bg-black/40 border-white text-transparent'
+                    : 'bg-n-black/40 border-white text-transparent'
                 "
               >
                 <Icon icon="i-lucide-check" class="size-4" />
@@ -265,7 +302,7 @@ defineExpose({ abrir });
               <button
                 v-if="v.url && viendo !== claveDeVideo(v)"
                 type="button"
-                class="absolute flex items-center gap-1 px-2 py-1 text-xs font-medium text-white rounded-md bottom-2 ltr:left-2 rtl:right-2 bg-black/60 hover:bg-black/80"
+                class="absolute flex items-center gap-1 px-2 py-1 text-xs font-medium text-white rounded-md bottom-2 ltr:left-2 rtl:right-2 bg-n-black/60 hover:bg-n-black/80"
                 :aria-label="`Ver ${v.nombre}`"
                 @click.stop="ver(v)"
                 @keydown.enter.stop
