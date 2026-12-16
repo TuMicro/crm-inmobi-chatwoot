@@ -278,6 +278,27 @@ function alSoltar(codigo, evento) {
   if (evento.added) moverA(evento.added.element, codigo);
 }
 
+// Soltar fuera de las tarjetas tambien cuenta. SortableJS solo mira su lista:
+// si la tarjeta se suelta sobre la cabecera de otra columna o en sus margenes,
+// para el no ha cambiado de sitio. Aqui se mira que columna hay bajo el raton
+// o el dedo al soltar y, si es otra, se mueve igual.
+function alTerminar(evento) {
+  sobre.value = null;
+  // Si cambio de lista, ya lo llevo alSoltar.
+  if (!evento || evento.to !== evento.from) return;
+  const original = evento.originalEvent;
+  const punto =
+    original?.changedTouches?.[0] || original?.touches?.[0] || original;
+  if (typeof punto?.clientX !== 'number') return;
+  const codigo = document
+    .elementFromPoint(punto.clientX, punto.clientY)
+    ?.closest?.('[data-columna]')
+    ?.getAttribute('data-columna');
+  const id = evento.item?.getAttribute?.('data-lead');
+  const lead = leads.value.find(l => l.id === id);
+  if (codigo && lead && codigo !== lead.etapa) moverA(lead, codigo);
+}
+
 // Para marcar la columna sobre la que se va a soltar.
 function alArrastrarSobre(evento) {
   sobre.value = evento.to?.dataset?.etapa || null;
@@ -315,20 +336,31 @@ watch(
 );
 
 // Las opciones de SortableJS (vuedraggable se las pasa tal cual). No se
-// ordena dentro de una columna: el orden es el de la actividad. Con el dedo
-// hay que mantener pulsado un momento, para que deslizar siga desplazando; con
-// el raton se arrastra al instante. Los botones de la tarjeta no la arrastran.
+// ordena dentro de una columna: el orden es el de la actividad. Los botones
+// de la tarjeta no la arrastran.
+//
+// forceFallback: SortableJS mueve una copia de la tarjeta, en vez de usar
+// el arrastre nativo del navegador. Asi va igual con el raton y con el dedo y
+// en todos los navegadores, y la copia se ve entera aunque salga de su
+// columna (fallbackOnBody). Con el dedo hay que mantener pulsado un momento,
+// para que deslizar siga desplazando el tablero; con el raton basta moverlo
+// unos pixeles (fallbackTolerance), y un clic sin mover sigue siendo un clic.
 const ARRASTRE = {
   group: { name: 'turuta-tablero' },
   sort: false,
-  delay: 180,
+  forceFallback: true,
+  fallbackOnBody: true,
+  fallbackTolerance: 5,
+  fallbackClass: 'turuta-ta-arrastrada',
+  delay: 200,
   delayOnTouchOnly: true,
-  touchStartThreshold: 5,
+  touchStartThreshold: 6,
   animation: 120,
+  scrollSensitivity: 80,
+  scrollSpeed: 14,
   filter: 'button, a, select, input',
   preventOnFilter: false,
   ghostClass: 'turuta-ta-fantasma',
-  dragClass: 'turuta-ta-arrastrada',
 };
 
 const CAMPO =
@@ -361,7 +393,7 @@ const BOTON =
         placeholder="Buscar nombre o teléfono"
         aria-label="Buscar por nombre o teléfono"
         :class="CAMPO"
-        class="w-44"
+        class="w-52"
         data-test="buscar"
       />
       <select
@@ -709,7 +741,7 @@ const BOTON =
             :data-etapa="col.codigo"
             :move="alArrastrarSobre"
             @change="alSoltar(col.codigo, $event)"
-            @end="sobre = null"
+            @end="alTerminar"
           >
             <template #item="{ element }">
               <TableroTarjeta

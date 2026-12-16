@@ -269,7 +269,7 @@ describe('AgendaPage', () => {
     const detalle = w.find('[data-turuta="agenda-detalle"]');
     const texto = detalle.text().replace(/\s+/g, ' ');
     expect(w.find('.dialogo h3').text()).toBe('Visita de Cliente c');
-    expect(texto).toContain('domingo 20 de diciembre , 11:30 p. m.');
+    expect(texto).toContain('Domingo 20 de diciembre, 11:30 p. m.');
     expect(texto).toContain('Pide reprogramar');
     expect(texto).toContain('BAR-586 · Dúplex en Barranco');
     expect(texto).toContain('Av. Larco 345');

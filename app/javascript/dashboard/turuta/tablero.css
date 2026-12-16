@@ -41,15 +41,18 @@
   touch-action: pan-x pan-y;
 }
 
-/* El hueco que deja la tarjeta mientras se arrastra, y la copia que se lleva. */
+/* El hueco que deja la tarjeta mientras se arrastra. */
 .turuta-ta-fantasma {
   opacity: 0.35;
 }
 
+/* La copia que se lleva el raton o el dedo (SortableJS la cuelga de <body>). */
 .turuta-ta-arrastrada {
   cursor: grabbing;
-  box-shadow: 0 10px 28px rgb(0 0 0 / 22%);
+  opacity: 0.95 !important;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
   transform: rotate(1.5deg);
+  z-index: 9999 !important;
 }
 
 .turuta-ta.ocupada {

@@ -429,6 +429,69 @@ describe('TableroPage', () => {
     expect(llamadas.at(-1).init.method).toBeUndefined();
   });
 
+  it('soltarla sobre la cabecera de otra columna también la mueve', async () => {
+    api();
+    const w = await montar();
+    // SortableJS solo mira su lista: para él la tarjeta no cambió de sitio
+    // (`to` y `from` son la misma). La página mira qué columna hay debajo.
+    const lista = columna(w, 'nuevo').findComponent({ name: 'Draggable' });
+    const cabecera = columna(w, 'separacion').find('h2').element;
+    document.elementFromPoint = vi.fn(() => cabecera);
+    await lista.vm.$emit('end', {
+      to: lista.element,
+      from: lista.element,
+      item: w.find('[data-lead="b"]').element,
+      originalEvent: { clientX: 700, clientY: 120 },
+    });
+    await flushPromises();
+    expect(document.elementFromPoint).toHaveBeenCalledWith(700, 120);
+    const guardado = llamadas.find(l => l.init.method === 'PATCH');
+    expect(guardado.url).toBe('https://api.crm.x/leads/b/stage');
+    expect(JSON.parse(guardado.init.body).toStageCode).toBe('separacion');
+    delete document.elementFromPoint;
+  });
+
+  it('y con el dedo, donde se levanta', async () => {
+    api();
+    const w = await montar();
+    const lista = columna(w, 'nuevo').findComponent({ name: 'Draggable' });
+    document.elementFromPoint = vi.fn(() => columna(w, 'separacion').element);
+    await lista.vm.$emit('end', {
+      to: lista.element,
+      from: lista.element,
+      item: w.find('[data-lead="b"]').element,
+      originalEvent: { changedTouches: [{ clientX: 300, clientY: 400 }] },
+    });
+    await flushPromises();
+    expect(document.elementFromPoint).toHaveBeenCalledWith(300, 400);
+    expect(llamadas.some(l => l.init.method === 'PATCH')).toBe(true);
+    delete document.elementFromPoint;
+  });
+
+  it('soltarla fuera de cualquier columna, o en la suya, no hace nada', async () => {
+    api();
+    const w = await montar();
+    const lista = columna(w, 'nuevo').findComponent({ name: 'Draggable' });
+    const item = w.find('[data-lead="b"]').element;
+    document.elementFromPoint = vi.fn(() => document.body);
+    await lista.vm.$emit('end', {
+      to: lista.element,
+      from: lista.element,
+      item,
+      originalEvent: { clientX: 5, clientY: 5 },
+    });
+    document.elementFromPoint = vi.fn(() => columna(w, 'nuevo').element);
+    await lista.vm.$emit('end', {
+      to: lista.element,
+      from: lista.element,
+      item,
+      originalEvent: { clientX: 100, clientY: 300 },
+    });
+    await flushPromises();
+    expect(llamadas.some(l => l.init.method === 'PATCH')).toBe(false);
+    delete document.elementFromPoint;
+  });
+
   it('soltarla en la misma etapa no hace nada', async () => {
     api();
     const w = await montar();

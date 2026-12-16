@@ -151,7 +151,7 @@ const alMover = e => {
     </header>
 
     <div class="grid gap-2 px-3 py-2.5 text-xs border-b border-n-weak">
-      <label class="flex items-center gap-2 mb-0">
+      <label class="flex items-center gap-2 mb-0 text-xs">
         <span class="text-n-slate-10 shrink-0">Etapa</span>
         <select
           class="w-full h-8 !mb-0 !py-0 text-xs disabled:opacity-60"
@@ -165,7 +165,7 @@ const alMover = e => {
           </option>
         </select>
       </label>
-      <p class="flex items-center gap-1.5 mb-0 min-w-0 text-n-slate-11">
+      <p class="flex items-center gap-1.5 mb-0 min-w-0 text-xs text-n-slate-11">
         <Icon icon="i-lucide-house" class="size-3.5 shrink-0" />
         <span
           v-if="propiedad"
@@ -178,7 +178,7 @@ const alMover = e => {
       </p>
       <p
         v-if="lead.visita"
-        class="flex items-center gap-1.5 mb-0 text-n-slate-11"
+        class="flex items-center gap-1.5 mb-0 text-xs text-n-slate-11"
       >
         <Icon icon="i-lucide-calendar-check" class="size-3.5 shrink-0" />
         Visita {{ cuandoEsLaVisita(lead.visita.en, zona) }} ·

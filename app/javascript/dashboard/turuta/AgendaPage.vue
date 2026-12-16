@@ -156,6 +156,13 @@ function abrirChat() {
   );
 }
 
+// "Martes 15 de diciembre, 10:00 a. m.", en la zona de la cuenta.
+const cuandoEs = visita => {
+  const escrito = diaLargo(diaEnZona(visita.en, zona.value));
+  const hora = horaEnZona(visita.en, zona.value);
+  return `${escrito[0].toUpperCase()}${escrito.slice(1)}, ${hora}`;
+};
+
 const BOTON =
   'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 text-xs rounded-lg outline outline-1 -outline-offset-1 outline-n-weak bg-n-solid-1 text-n-slate-12 hover:bg-n-alpha-2 whitespace-nowrap';
 </script>
@@ -461,12 +468,7 @@ const BOTON =
         data-turuta="agenda-detalle"
       >
         <dt class="text-n-slate-10">Cuándo</dt>
-        <dd class="mb-0 text-n-slate-12">
-          <span class="first-letter:uppercase">
-            {{ diaLargo(diaEnZona(elegida.en, zona)) }}
-          </span>
-          , {{ horaEnZona(elegida.en, zona) }}
-        </dd>
+        <dd class="mb-0 text-n-slate-12">{{ cuandoEs(elegida) }}</dd>
         <dt class="text-n-slate-10">Estado</dt>
         <dd class="mb-0">
           <span

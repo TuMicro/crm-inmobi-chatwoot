@@ -71,6 +71,25 @@ describe('useEnVivo: cuando se vuelve a pedir', () => {
     w.unmount();
   });
 
+  it('con avisos sin parar, no mas de una lectura cada pocos segundos', async () => {
+    vi.useFakeTimers();
+    const recargar = vi.fn();
+    const w = montar(recargar, {
+      esperaMs: 1500,
+      cadaMs: 60000,
+      minimoMs: 5000,
+    });
+    // Un mensaje cada medio segundo durante doce segundos.
+    for (let i = 0; i < 24; i += 1) {
+      emitter.emit(EVENTO_EN_VIVO, 'message.created');
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    // El primero se atiende al segundo y medio; despues, uno cada cinco.
+    expect(recargar).toHaveBeenCalledTimes(3);
+    w.unmount();
+  });
+
   it('sin avisos, cada cierto tiempo', async () => {
     vi.useFakeTimers();
     const recargar = vi.fn();

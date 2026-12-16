@@ -47,12 +47,20 @@ export function avisarEnVivo(eventos) {
 /**
  * Llama a `recargar` cuando algo cambia: poco despues de un aviso en vivo
  * (juntando los que llegan seguidos), cada `cadaMs` por si alguno se pierde,
- * y al volver a la pestaña. Nunca mientras la pestaña no se ve.
+ * y al volver a la pestaña. Nunca mientras la pestaña no se ve, y nunca dos
+ * veces en menos de `minimoMs`: en un rato de muchos mensajes los avisos
+ * llegan sin parar, y cada lectura le cuesta una consulta al servidor.
  */
-export function useEnVivo(recargar, { esperaMs = 1500, cadaMs = 60000 } = {}) {
+export function useEnVivo(
+  recargar,
+  { esperaMs = 1500, cadaMs = 60000, minimoMs = 5000 } = {}
+) {
   let espera = null;
   let reloj = null;
-  let ultima = Date.now();
+  // Cuando se pidio por ultima vez por un aviso o por el reloj. La carga del
+  // principio la hace la pagina y no cuenta: el primer aviso se atiende pronto.
+  let ultima = 0;
+  let montada = Date.now();
 
   const ahora = () => {
     clearTimeout(espera);
@@ -63,18 +71,21 @@ export function useEnVivo(recargar, { esperaMs = 1500, cadaMs = 60000 } = {}) {
   };
   const pronto = () => {
     if (espera) return;
-    espera = setTimeout(ahora, esperaMs);
+    const desdeLaUltima = Date.now() - ultima;
+    espera = setTimeout(ahora, Math.max(esperaMs, minimoMs - desdeLaUltima));
   };
   const alVolver = () => {
-    if (!document.hidden && Date.now() - ultima > esperaMs) ahora();
+    if (!document.hidden && Date.now() - Math.max(ultima, montada) > minimoMs)
+      ahora();
   };
 
   onMounted(() => {
+    montada = Date.now();
     emitter.on(EVENTO_EN_VIVO, pronto);
     document.addEventListener('visibilitychange', alVolver);
     reloj = setInterval(
       () => {
-        if (Date.now() - ultima >= cadaMs) ahora();
+        if (Date.now() - Math.max(ultima, montada) >= cadaMs) ahora();
       },
       Math.min(cadaMs, 15000)
     );
