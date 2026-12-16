@@ -629,6 +629,23 @@ const menuItems = computed(() => {
           },
         ]
       : []),
+    // [turuta] Nuestra pagina: los leads en columnas por etapa. La ven
+    // todos; cada uno, los leads de los chats que ve.
+    {
+      name: 'Turuta Tablero',
+      label: 'Tablero',
+      icon: 'i-lucide-square-kanban',
+      to: accountScopedRoute('turuta_tablero'),
+      activeOn: ['turuta_tablero'],
+    },
+    // [turuta] Nuestra pagina: las visitas agendadas, en un calendario.
+    {
+      name: 'Turuta Agenda',
+      label: 'Agenda',
+      icon: 'i-lucide-calendar-range',
+      to: accountScopedRoute('turuta_agenda'),
+      activeOn: ['turuta_agenda'],
+    },
     // [turuta] Nuestra pagina: lo que la IA manda y sabe de cada propiedad.
     {
       name: 'Turuta Propiedades',

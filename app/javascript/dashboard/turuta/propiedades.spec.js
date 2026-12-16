@@ -1,5 +1,8 @@
 import {
   ACEPTA_ARCHIVOS,
+  ANCHO_LISTA,
+  anchoDeLista,
+  propietarioDe,
   adjuntosDe,
   avisoDeGuardado,
   ayudaDelEstado,
@@ -533,5 +536,59 @@ describe('los botones de la macro y el resumen para elegirla', () => {
     expect(resumenCortoDeMacro({ pasos: [], ignoradas: [] })).toBe(
       'no manda mensajes'
     );
+  });
+});
+
+describe('el ancho de la lista, que cada persona ajusta (15/12)', () => {
+  it('lo que no es un ancho vale el de siempre', () => {
+    expect(anchoDeLista(undefined)).toBe(ANCHO_LISTA.defecto);
+    expect(anchoDeLista('ancho')).toBe(ANCHO_LISTA.defecto);
+    expect(anchoDeLista(0)).toBe(ANCHO_LISTA.defecto);
+  });
+
+  it('no baja del minimo ni pasa del maximo', () => {
+    expect(anchoDeLista(100)).toBe(ANCHO_LISTA.minimo);
+    expect(anchoDeLista(5000)).toBe(ANCHO_LISTA.maximo);
+    expect(anchoDeLista(412.6)).toBe(413);
+    expect(anchoDeLista('500')).toBe(500);
+  });
+});
+
+describe('el propietario de una propiedad (15/12)', () => {
+  const p = { site: 'madhouse', id: 'p1' };
+
+  it('el que cargo el equipo en la web', () => {
+    expect(
+      propietarioDe(p, {
+        sitiosConPropietario: ['madhouse'],
+        propietarios: {
+          'madhouse/p1': { nombre: 'Rosa Almeida', contacto: '999 111 222' },
+        },
+      })
+    ).toEqual({
+      nombre: 'Rosa Almeida',
+      contacto: '999 111 222',
+      cargado: true,
+    });
+  });
+
+  it('si su web lo guarda pero esta propiedad no lo tiene: sin cargar', () => {
+    expect(
+      propietarioDe(p, { sitiosConPropietario: ['madhouse'], propietarios: {} })
+    ).toEqual({ nombre: '', contacto: '', cargado: false });
+  });
+
+  it('si su web no lo guarda (o el CRM no tiene su clave), no se dice nada', () => {
+    expect(
+      propietarioDe(p, {
+        sitiosConPropietario: ['joserojas'],
+        propietarios: {},
+      })
+    ).toBeNull();
+    // La API de antes de esta entrega no manda nada de esto.
+    expect(propietarioDe(p, { propiedades: [] })).toBeNull();
+    expect(
+      propietarioDe(null, { sitiosConPropietario: ['madhouse'] })
+    ).toBeNull();
   });
 });

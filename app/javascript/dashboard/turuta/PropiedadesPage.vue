@@ -53,6 +53,10 @@ import {
   tipoDeArchivo,
   vistaPrevia,
   websParaElegir,
+  ANCHO_LISTA,
+  CLAVE_ANCHO_LISTA,
+  anchoDeLista,
+  propietarioDe,
 } from './propiedades';
 import { ocultarWebs, rotulosDeWebs } from './webs';
 
@@ -64,6 +68,65 @@ const currentUser = useMapGetter('getCurrentUser');
 const rol = useMapGetter('getCurrentRole');
 const esAdmin = computed(() => rol.value === 'administrator');
 const config = computed(() => leadAppConfig(apps.value));
+const ajustes = useMapGetter('getUISettings');
+
+// El ancho de la lista (15/12): se ensancha o se angosta arrastrando su
+// borde, el CRM recuerda el de cada persona y con doble clic vuelve al de
+// siempre. Solo en pantalla ancha: en el celular la lista va encima.
+const anchoLista = ref(anchoDeLista(ajustes.value?.[CLAVE_ANCHO_LISTA]));
+let arrastreDeAncho = null;
+watch(
+  () => ajustes.value?.[CLAVE_ANCHO_LISTA],
+  guardado => {
+    if (!arrastreDeAncho) anchoLista.value = anchoDeLista(guardado);
+  }
+);
+
+function guardarAncho(ancho) {
+  const actuales = store.getters.getUISettings || {};
+  const siguientes = { ...actuales };
+  if (ancho === ANCHO_LISTA.defecto) delete siguientes[CLAVE_ANCHO_LISTA];
+  else siguientes[CLAVE_ANCHO_LISTA] = ancho;
+  return store.dispatch('updateUISettings', { uiSettings: siguientes });
+}
+
+const xDe = e => (e.touches?.[0] || e.changedTouches?.[0] || e).clientX;
+
+function moverAncho(e) {
+  if (!arrastreDeAncho) return;
+  const avance = (xDe(e) - arrastreDeAncho.x) * arrastreDeAncho.sentido;
+  anchoLista.value = anchoDeLista(arrastreDeAncho.ancho + avance);
+}
+
+function soltarAncho() {
+  if (!arrastreDeAncho) return;
+  const cambio = anchoLista.value !== arrastreDeAncho.ancho;
+  arrastreDeAncho = null;
+  window.removeEventListener('mousemove', moverAncho);
+  window.removeEventListener('mouseup', soltarAncho);
+  window.removeEventListener('touchmove', moverAncho);
+  window.removeEventListener('touchend', soltarAncho);
+  document.body.style.userSelect = '';
+  if (cambio) guardarAncho(anchoLista.value);
+}
+
+function empezarAncho(e) {
+  // En pantallas de derecha a izquierda la lista va a la derecha: se ensancha
+  // arrastrando hacia el otro lado.
+  const sentido = document.documentElement.dir === 'rtl' ? -1 : 1;
+  arrastreDeAncho = { x: xDe(e), ancho: anchoLista.value, sentido };
+  window.addEventListener('mousemove', moverAncho);
+  window.addEventListener('mouseup', soltarAncho);
+  window.addEventListener('touchmove', moverAncho, { passive: true });
+  window.addEventListener('touchend', soltarAncho);
+  // Que arrastrar no vaya seleccionando el texto de la pagina.
+  document.body.style.userSelect = 'none';
+}
+
+function restablecerAncho() {
+  anchoLista.value = ANCHO_LISTA.defecto;
+  guardarAncho(ANCHO_LISTA.defecto);
+}
 
 const datos = ref(null);
 const cargando = ref(false);
@@ -123,6 +186,9 @@ const lista = computed(() =>
 const elegida = computed(
   () => propiedades.value.find(p => p.id === elegidaId.value) || null
 );
+// El propietario de la propiedad abierta, o null si su web no lo guarda.
+const propietario = computed(() => propietarioDe(elegida.value, datos.value));
+
 const sinGuardar = computed(() => hayCambios(form.value, elegida.value));
 // Si el «Estado» de la propiedad abierta se escribe tambien en su web, y si
 // el que puso el equipo todavia no esta alli: Guardar lo pasa.
@@ -958,10 +1024,28 @@ const TITULO = 'mb-0 text-base font-medium text-n-slate-12';
 
         <div
           v-else
-          class="grid gap-4 lg:grid-cols-[21rem_minmax(0,1fr)] items-start"
+          class="grid gap-4 lg:grid-cols-[var(--turuta-lista)_minmax(0,1fr)] items-start"
+          :style="{ '--turuta-lista': `${anchoLista}px` }"
+          data-test="rejilla"
         >
           <!-- Lista -->
-          <section class="p-3 lg:sticky lg:top-4" :class="TARJETA">
+          <section class="relative p-3 lg:sticky lg:top-4" :class="TARJETA">
+            <!-- El borde que se arrastra para cambiar el ancho de la lista -->
+            <div
+              class="absolute inset-y-0 hidden w-2 cursor-col-resize lg:block ltr:-right-3 rtl:-left-3 group"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Ancho de la lista de propiedades"
+              title="Arrastra para ensanchar o angostar la lista. Con doble clic vuelve al ancho de siempre."
+              data-test="ancho"
+              @mousedown.prevent="empezarAncho"
+              @touchstart.prevent="empezarAncho"
+              @dblclick="restablecerAncho"
+            >
+              <span
+                class="block w-0.5 h-full mx-auto rounded-full bg-n-weak group-hover:bg-n-brand"
+              />
+            </div>
             <div class="relative">
               <Icon
                 icon="i-lucide-search"
@@ -1032,6 +1116,15 @@ const TITULO = 'mb-0 text-base font-medium text-n-slate-12';
                     </span>
                     <span class="block text-xs truncate text-n-slate-10">
                       {{ subtitulo(p) }}
+                    </span>
+                    <!-- La direccion, en dos lineas como mucho: entera, al pasar el cursor -->
+                    <span
+                      v-if="p.direccion"
+                      class="block text-xs line-clamp-2 text-n-slate-10"
+                      :title="p.direccion"
+                      data-test="direccion"
+                    >
+                      {{ p.direccion }}
                     </span>
                     <span class="flex items-center justify-between mt-1">
                       <span
@@ -1131,11 +1224,44 @@ const TITULO = 'mb-0 text-base font-medium text-n-slate-12';
                   {{ subtitulo(elegida) }} ·
                   <span class="font-medium">{{ precioTexto(elegida) }}</span>
                 </p>
-                <p class="mt-0.5 mb-0 text-xs text-n-slate-10">
+                <p
+                  class="mt-0.5 mb-0 text-xs line-clamp-2 text-n-slate-10"
+                  :title="origen(elegida, rotuloDeWeb)"
+                  data-test="origen"
+                >
                   {{ origen(elegida, rotuloDeWeb) }}
                   <template v-if="elegida.fichaActualizadaPor">
                     · guardado por {{ elegida.fichaActualizadaPor }}
                   </template>
+                </p>
+                <!-- El propietario (15/12): lo carga el equipo en el panel de
+                     la web. Solo se ve aqui: ni la web ni la IA lo ensenan. -->
+                <p
+                  v-if="propietario"
+                  class="flex flex-wrap items-center gap-x-1.5 mt-1 mb-0 text-xs text-n-slate-11"
+                  data-test="propietario"
+                >
+                  <Icon
+                    icon="i-lucide-key-round"
+                    class="size-3.5 shrink-0 text-n-slate-10"
+                  />
+                  <span class="text-n-slate-10">Propietario:</span>
+                  <template v-if="propietario.cargado">
+                    <span
+                      v-if="propietario.nombre"
+                      class="font-medium text-n-slate-12"
+                    >
+                      {{ propietario.nombre }}
+                    </span>
+                    <span v-if="propietario.contacto">
+                      {{ propietario.nombre ? '·' : '' }}
+                      {{ propietario.contacto }}
+                    </span>
+                  </template>
+                  <span v-else class="text-n-slate-10">
+                    sin cargar. Se pone en el panel de la web, al editar la
+                    propiedad.
+                  </span>
                 </p>
               </div>
               <Button

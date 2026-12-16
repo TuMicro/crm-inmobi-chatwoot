@@ -147,6 +147,44 @@ export function subtitulo(p) {
   return [partes.join(' en '), dorm, metros].filter(Boolean).join(' · ');
 }
 
+// ------------------------------------------------- ancho de la lista (15/12)
+
+/** El ancho de la lista de propiedades, en px: cada persona lo ajusta arrastrando su borde. */
+export const ANCHO_LISTA = { defecto: 336, minimo: 260, maximo: 640 };
+/** Donde se guarda el de cada persona (ui_settings de Chatwoot). */
+export const CLAVE_ANCHO_LISTA = 'turuta_propiedades_ancho';
+
+/** Un ancho que vale: entre el minimo y el maximo, o el de siempre si no es un numero. */
+export function anchoDeLista(valor) {
+  const n = Number(valor);
+  if (!Number.isFinite(n) || n <= 0) return ANCHO_LISTA.defecto;
+  return Math.min(
+    ANCHO_LISTA.maximo,
+    Math.max(ANCHO_LISTA.minimo, Math.round(n))
+  );
+}
+
+// ------------------------------------------------------ propietario (15/12)
+
+/**
+ * El propietario de una propiedad, de lo que manda la API aparte de la
+ * propiedad ({ propietarios: { "web/id": {nombre, contacto} },
+ * sitiosConPropietario }). Null si la web de esa propiedad no lo guarda (o
+ * este CRM no tiene su clave): entonces la pagina no dice nada. Si lo guarda
+ * pero esta propiedad no lo tiene, viene vacio: "sin cargar".
+ */
+export function propietarioDe(propiedad, datos) {
+  if (
+    !propiedad ||
+    !(datos?.sitiosConPropietario || []).includes(propiedad.site)
+  )
+    return null;
+  const suyo = datos.propietarios?.[`${propiedad.site}/${propiedad.id}`];
+  const nombre = suyo?.nombre || '';
+  const contacto = suyo?.contacto || '';
+  return { nombre, contacto, cargado: !!(nombre || contacto) };
+}
+
 /** De donde sale: la web, el codigo que usa el cliente y la direccion. */
 export function origen(p, rotulo = s => s) {
   return [

@@ -9,8 +9,26 @@ import ImportarChatPage from './ImportarChatPage.vue';
 import CalendarioPage from './CalendarioPage.vue';
 import ColoresDeEtapaPage from './ColoresDeEtapaPage.vue';
 import MensajesMasivosPage from './MensajesMasivosPage.vue';
+import TableroPage from './TableroPage.vue';
+import AgendaPage from './AgendaPage.vue';
 
 export const routes = [
+  {
+    path: frontendURL('accounts/:accountId/turuta/tablero'),
+    name: 'turuta_tablero',
+    component: TableroPage,
+    // Todos: cada uno ve los leads que ve en su lista de chats (un asesor,
+    // los suyos y los que estan sin asignar). Lo decide la API con Chatwoot.
+    meta: { permissions: ['administrator', 'agent'] },
+  },
+  {
+    path: frontendURL('accounts/:accountId/turuta/agenda'),
+    name: 'turuta_agenda',
+    component: AgendaPage,
+    // Todos: el administrador ve las visitas del equipo; el asesor, las
+    // suyas. La API lo comprueba.
+    meta: { permissions: ['administrator', 'agent'] },
+  },
   {
     path: frontendURL('accounts/:accountId/turuta/embudo'),
     name: 'turuta_embudo',

@@ -1,0 +1,58 @@
+/* [turuta] El tablero de leads (TableroPage.vue).
+ *
+ * Cada columna se tine con el color de su etapa (--c, el mismo de la lista de
+ * chats: el de la persona o el del equipo). Se mezcla con el fondo del tema,
+ * asi que en oscuro sale oscuro sin tener que repetir nada. Sin color, la
+ * columna es neutra. */
+.turuta-col {
+  --c: transparent;
+  background: rgb(var(--solid-2));
+  border: 1px solid rgb(var(--border-weak));
+}
+
+.turuta-col.con-color {
+  background: color-mix(in srgb, var(--c) 15%, rgb(var(--solid-2)));
+  border-color: color-mix(in srgb, var(--c) 40%, rgb(var(--solid-2)));
+}
+
+.turuta-col.con-color .turuta-col-cab {
+  background: color-mix(in srgb, var(--c) 36%, rgb(var(--solid-2)));
+}
+
+/* La columna sobre la que se va a soltar la tarjeta. */
+.turuta-col.soltar {
+  outline: 2px dashed rgb(var(--blue-9));
+  outline-offset: -2px;
+}
+
+/* La lista de una columna: alta aunque este vacia, para poder soltar en ella. */
+.turuta-col-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 4.5rem;
+  padding: 0.5rem;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.turuta-ta {
+  cursor: grab;
+  touch-action: pan-x pan-y;
+}
+
+/* El hueco que deja la tarjeta mientras se arrastra, y la copia que se lleva. */
+.turuta-ta-fantasma {
+  opacity: 0.35;
+}
+
+.turuta-ta-arrastrada {
+  cursor: grabbing;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 22%);
+  transform: rotate(1.5deg);
+}
+
+.turuta-ta.ocupada {
+  opacity: 0.55;
+  pointer-events: none;
+}

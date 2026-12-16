@@ -289,6 +289,7 @@ Rails.application.routes.draw do
 
           resources :custom_attribute_definitions, only: [:index, :show, :create, :update, :destroy]
           resources :turuta_importaciones, only: [:create] # [turuta] importar un chat exportado de WhatsApp
+          resources :turuta_tablero, only: [:create] # [turuta] los chats del tablero de leads
           resources :custom_filters, only: [:index, :show, :create, :update, :destroy]
           resource :branded_email_layout, only: [:show, :update]
           resources :inboxes, only: [:index, :show, :create, :update, :destroy] do

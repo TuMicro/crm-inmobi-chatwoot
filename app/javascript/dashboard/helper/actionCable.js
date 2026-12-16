@@ -15,6 +15,7 @@ import { VOICE_CALL_PROVIDERS } from 'dashboard/helper/inbox';
 import { markCallDismissed, isLocalCall } from 'dashboard/helper/voice';
 import { VOICE_CALL_DIRECTION } from 'dashboard/components-next/message/constants';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
+import { avisarEnVivo } from 'dashboard/turuta/enVivo'; // [turuta]
 
 const { isImpersonating } = useImpersonation();
 const UNREAD_COUNTS_REFETCH_THROTTLE_MS = 5000;
@@ -67,6 +68,9 @@ class ActionCableConnector extends BaseActionCableConnector {
       'voice_call.outbound_accepted': this.onVoiceCallOutboundAccepted,
       'voice_call.ended': this.onVoiceCallEnded,
     };
+    // [turuta] El tablero y la agenda se refrescan con lo que llega en vivo:
+    // los avisos que les importan lo dicen ademas por el bus (turuta/enVivo.js).
+    avisarEnVivo(this.events);
   }
 
   // eslint-disable-next-line class-methods-use-this

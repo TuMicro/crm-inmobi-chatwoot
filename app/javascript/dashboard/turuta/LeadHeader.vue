@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import Button from 'dashboard/components-next/button/Button.vue';
 import CampoHora from './CampoHora.vue';
+import LeadPropiedad from './LeadPropiedad.vue';
 import { useLead } from './useLead';
 import {
   HORAS_POR_DEFECTO,
@@ -348,6 +349,9 @@ const claseEtapa = computed(() => {
           {{ lead.etapa.name }}
         </span>
       </div>
+      <!-- La propiedad de interes, enlazada al inventario (15/12): la pone
+           la IA y aqui se elige o se corrige. El tablero filtra por ella. -->
+      <LeadPropiedad :lead="lead" />
       <!-- La IA en este chat: es como sabe el asesor si sigue respondiendo
            ella o si ya es cosa suya, y por que (docs/12 del repo crm-inmobi).
            El boton va en la misma fila. -->
