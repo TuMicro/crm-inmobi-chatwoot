@@ -279,6 +279,192 @@ describe('AgendaPage', () => {
     expect(empujar).toHaveBeenCalledWith('/app/accounts/1/conversations/40');
   });
 
+  // ------------------------------------------- el Google Calendar propio (18/12)
+
+  const SIN_CONECTAR = {
+    configurado: true,
+    conectado: false,
+    roto: false,
+    correo: null,
+    nombre: 'Visitas · MadHouse',
+    aviso: null,
+  };
+  const CONECTADO = {
+    ...SIN_CONECTAR,
+    conectado: true,
+    correo: 'ana@gmail.com',
+  };
+  const A_CALENDARIO = {
+    name: 'turuta_calendario',
+    params: { accountId: 1 },
+  };
+
+  it('sin su Google Calendar conectado, lo ofrece y lleva a donde se conecta', async () => {
+    api();
+    respuesta.calendario = SIN_CONECTAR;
+    respuesta.otros = [];
+    const w = await montar();
+    const aviso = w.find('[data-test="aviso-calendario"]');
+    expect(aviso.text()).toContain('Conecta tu Google Calendar');
+    expect(w.find('[data-test="leyenda-google"]').exists()).toBe(false);
+    await aviso.find('[data-test="conectar"]').trigger('click');
+    expect(empujar).toHaveBeenCalledWith(A_CALENDARIO);
+  });
+
+  it('«Ahora no» guarda el aviso en este navegador y deja un enlace discreto', async () => {
+    api();
+    respuesta.calendario = SIN_CONECTAR;
+    const w = await montar();
+    await w.find('[data-test="ahora-no"]').trigger('click');
+    expect(w.find('[data-test="aviso-calendario"]').exists()).toBe(false);
+    await w.find('[data-test="conectar-discreto"]').trigger('click');
+    expect(empujar).toHaveBeenCalledWith(A_CALENDARIO);
+    // Al volver a entrar, sigue guardado.
+    const otra = await montar();
+    expect(otra.find('[data-test="aviso-calendario"]').exists()).toBe(false);
+    expect(otra.find('[data-test="conectar-discreto"]').exists()).toBe(true);
+  });
+
+  it('si Google dejó de aceptar la conexión, lo dice aunque se hubiera cerrado el aviso', async () => {
+    api();
+    localStorage.setItem('turuta_agenda_sin_aviso_calendario', '1');
+    respuesta.calendario = { ...CONECTADO, roto: true };
+    const w = await montar();
+    const aviso = w.find('[data-test="aviso-calendario"]');
+    expect(aviso.text()).toContain('Google dejó de aceptar la conexión');
+    expect(aviso.text()).toContain('ana@gmail.com');
+    expect(aviso.find('[data-test="conectar"]').text()).toBe(
+      'Volver a conectar'
+    );
+    expect(w.find('[data-test="ahora-no"]').exists()).toBe(false);
+    expect(w.find('[data-test="leyenda-google"]').exists()).toBe(false);
+  });
+
+  it('sin la conexión con Google en el servidor (o con una API anterior) no dice nada', async () => {
+    api();
+    const w = await montar();
+    expect(w.find('[data-test="aviso-calendario"]').exists()).toBe(false);
+    respuesta.calendario = { ...SIN_CONECTAR, configurado: false };
+    const otra = await montar();
+    expect(otra.find('[data-test="aviso-calendario"]').exists()).toBe(false);
+    expect(otra.find('[data-test="conectar-discreto"]').exists()).toBe(false);
+  });
+
+  it('conectado: pinta también lo demás de su calendario, en su día y por hora', async () => {
+    api();
+    respuesta.calendario = CONECTADO;
+    respuesta.otros = [
+      {
+        id: 'g1',
+        titulo: 'Reunión de equipo',
+        en: '2026-12-15T18:00:00.000Z',
+        hasta: '2026-12-15T19:00:00.000Z',
+        dia: null,
+        hastaDia: null,
+        lugar: 'Oficina',
+        enlace: 'https://www.google.com/calendar/event?eid=abc',
+      },
+      {
+        id: 'g2',
+        titulo: 'Feria inmobiliaria',
+        en: null,
+        hasta: null,
+        dia: '2026-12-16',
+        hastaDia: '2026-12-17',
+        lugar: null,
+        enlace: null,
+      },
+    ];
+    const w = await montar();
+    expect(w.find('[data-test="aviso-calendario"]').exists()).toBe(false);
+    expect(w.find('[data-test="leyenda-google"]').text()).toBe(
+      'De tu Google Calendar'
+    );
+    const titulo = w.find('[data-test="titulo"]').text().replace(/\s+/g, ' ');
+    expect(titulo).toContain('3 visitas · 2 de tu Google Calendar');
+    // El martes 15: la visita de las 10, la reunión de la 1 y la visita de las 4.
+    const martes = dia(w, '2026-12-15').findAll('button[data-test]');
+    expect(martes.map(b => b.attributes('data-test'))).toEqual([
+      'visita',
+      'evento',
+      'visita',
+    ]);
+    expect(martes[1].text()).toContain('1:00 p. m.');
+    expect(martes[1].text()).toContain('Reunión de equipo');
+    expect(martes[1].classes()).toContain('bg-n-slate-3');
+    // El de día entero sale los dos días, sin hora.
+    ['2026-12-16', '2026-12-17'].forEach(d => {
+      const feria = dia(w, d).find('[data-test="evento"]');
+      expect(feria.text()).toBe('Feria inmobiliaria');
+    });
+    expect(dia(w, '2026-12-18').find('[data-test="evento"]').exists()).toBe(
+      false
+    );
+  });
+
+  it('al pulsar un evento suyo: cuándo, dónde, de qué calendario, y «Abrir en Google»', async () => {
+    api();
+    const abrir = vi.fn();
+    vi.stubGlobal('open', abrir);
+    respuesta.calendario = CONECTADO;
+    respuesta.otros = [
+      {
+        id: 'g1',
+        titulo: 'Reunión de equipo',
+        en: '2026-12-16T15:00:00.000Z',
+        hasta: '2026-12-16T16:00:00.000Z',
+        dia: null,
+        hastaDia: null,
+        lugar: 'Oficina',
+        enlace: 'https://www.google.com/calendar/event?eid=abc',
+      },
+    ];
+    const w = await montar();
+    await w.find('[data-test="vista-semana"]').trigger('click');
+    await flushPromises();
+    const tarjeta = dia(w, '2026-12-16').find('[data-test="evento"]');
+    expect(tarjeta.text()).toContain('10:00 a. m.');
+    expect(tarjeta.text()).toContain('Oficina');
+    // Ese día solo tiene el evento: no dice «Sin visitas».
+    expect(dia(w, '2026-12-16').text()).not.toContain('Sin visitas');
+    await tarjeta.trigger('click');
+    expect(w.find('.dialogo h3').text()).toBe('Reunión de equipo');
+    const texto = w
+      .find('[data-turuta="agenda-evento"]')
+      .text()
+      .replace(/\s+/g, ' ');
+    expect(texto).toContain(
+      'Miércoles 16 de diciembre, 10:00 a. m. – 11:00 a. m.'
+    );
+    expect(texto).toContain('Oficina');
+    expect(texto).toContain('«Visitas · MadHouse», en tu Google Calendar');
+    expect(texto).toContain('ana@gmail.com');
+    await w.find('.confirmar').trigger('click');
+    expect(abrir).toHaveBeenCalledWith(
+      'https://www.google.com/calendar/event?eid=abc',
+      '_blank',
+      'noopener,noreferrer'
+    );
+    // No es una visita: no lleva a ningún chat.
+    expect(empujar).not.toHaveBeenCalled();
+  });
+
+  it('si ahora no se pudo leer su calendario, lo avisa y las visitas siguen', async () => {
+    api();
+    respuesta.calendario = {
+      ...CONECTADO,
+      aviso: 'Ahora no se pudieron leer los eventos de tu Google Calendar.',
+    };
+    respuesta.otros = [];
+    const w = await montar();
+    expect(w.find('[data-test="aviso-calendario"]').text()).toBe(
+      'Ahora no se pudieron leer los eventos de tu Google Calendar.'
+    );
+    expect(dia(w, '2026-12-15').findAll('[data-test="visita"]')).toHaveLength(
+      2
+    );
+  });
+
   it('si la API no deja verla, enseña su mensaje', async () => {
     api({ falla: 'Para ver la agenda hay que entrar al CRM con tu usuario' });
     const w = await montar();

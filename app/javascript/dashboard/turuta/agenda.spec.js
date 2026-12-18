@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   clienteDeLaAgenda,
+  cuandoEsElEvento,
   diaDeLaSemana,
   diaEnZona,
   diaLargo,
+  diasDelEvento,
+  entradasPorDia,
   esDelMes,
   estadoDe,
+  horaDelEvento,
   horaEnZona,
   lunesDe,
   mover,
@@ -210,5 +214,105 @@ describe('la llamada a la API', () => {
     await expect(
       clienteDeLaAgenda(null, usuario, 1).cargar('a', 'b')
     ).rejects.toThrow('configuración');
+  });
+});
+
+// [turuta] Lo demas del Google Calendar de quien mira (18/12).
+describe('los eventos del Google Calendar propio', () => {
+  const LIMA = 'America/Lima';
+  const reunion = {
+    id: 'g1',
+    titulo: 'Reunión de equipo',
+    en: '2026-12-16T15:00:00.000Z',
+    hasta: '2026-12-16T16:00:00.000Z',
+    dia: null,
+    hastaDia: null,
+  };
+  const feriado = {
+    id: 'g2',
+    titulo: 'Feriado',
+    en: null,
+    hasta: null,
+    dia: '2026-12-25',
+    hastaDia: '2026-12-25',
+  };
+  const feria = {
+    ...feriado,
+    id: 'g3',
+    dia: '2026-12-30',
+    hastaDia: '2027-01-01',
+  };
+
+  it('con hora cae en el día en que empieza, en la zona de la cuenta', () => {
+    expect(diasDelEvento(reunion, LIMA)).toEqual(['2026-12-16']);
+    // Las 23:30 de Lima del día 20 son ya el 21 en UTC.
+    expect(
+      diasDelEvento({ ...reunion, en: '2026-12-21T04:30:00.000Z' }, LIMA)
+    ).toEqual(['2026-12-20']);
+    expect(diasDelEvento({ id: 'x', en: 'ayer' }, LIMA)).toEqual([]);
+  });
+
+  it('de día entero ocupa todos sus días, sin mirar la zona', () => {
+    expect(diasDelEvento(feriado, LIMA)).toEqual(['2026-12-25']);
+    expect(diasDelEvento(feria, 'Pacific/Auckland')).toEqual([
+      '2026-12-30',
+      '2026-12-31',
+      '2027-01-01',
+    ]);
+    // Uno que dura años no llena la página de días.
+    expect(
+      diasDelEvento({ ...feriado, hastaDia: '2030-01-01' }, LIMA)
+    ).toHaveLength(62);
+  });
+
+  it('cada día junta visitas y eventos: primero lo de día entero, después por hora', () => {
+    const visita = (id, en) => ({ id, en });
+    const porDia = entradasPorDia(
+      [
+        visita('tarde', '2026-12-16T21:00:00Z'),
+        visita('temprano', '2026-12-16T14:00:00Z'),
+      ],
+      [
+        reunion,
+        { ...feriado, id: 'todo', dia: '2026-12-16', hastaDia: '2026-12-16' },
+      ],
+      LIMA
+    );
+    expect(porDia['2026-12-16'].map(x => [x.tipo, x.clave])).toEqual([
+      ['evento', 'e-todo'],
+      ['visita', 'v-temprano'],
+      ['evento', 'e-g1'],
+      ['visita', 'v-tarde'],
+    ]);
+    expect(porDia['2026-12-16'][1].visita.id).toBe('temprano');
+    expect(porDia['2026-12-16'][2].evento).toBe(reunion);
+    // Sin eventos (una API anterior, o sin conectar), solo las visitas.
+    expect(
+      entradasPorDia([visita('a', '2026-12-16T14:00:00Z')], undefined, LIMA)
+    ).toEqual({
+      '2026-12-16': [expect.objectContaining({ tipo: 'visita', clave: 'v-a' })],
+    });
+  });
+
+  it('la hora que se enseña, y cuándo es escrito entero', () => {
+    expect(horaDelEvento(reunion, LIMA)).toBe('10:00 a. m.');
+    expect(horaDelEvento(feriado, LIMA)).toBe('Todo el día');
+    expect(cuandoEsElEvento(reunion, LIMA)).toBe(
+      'Miércoles 16 de diciembre, 10:00 a. m. – 11:00 a. m.'
+    );
+    expect(cuandoEsElEvento({ ...reunion, hasta: null }, LIMA)).toBe(
+      'Miércoles 16 de diciembre, 10:00 a. m.'
+    );
+    expect(
+      cuandoEsElEvento({ ...reunion, hasta: '2026-12-17T15:00:00.000Z' }, LIMA)
+    ).toBe(
+      'Miércoles 16 de diciembre, 10:00 a. m. – jueves 17 de diciembre, 10:00 a. m.'
+    );
+    expect(cuandoEsElEvento(feriado, LIMA)).toBe(
+      'Viernes 25 de diciembre, todo el día'
+    );
+    expect(cuandoEsElEvento(feria, LIMA)).toBe(
+      'Del miércoles 30 de diciembre al viernes 1 de enero'
+    );
   });
 });

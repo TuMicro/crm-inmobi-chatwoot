@@ -11,6 +11,12 @@
 // Aqui solo se mira: una visita se agenda, se cambia o se quita desde la
 // ficha del lead, en su chat. Se actualiza sola (enVivo.js) cada medio minuto
 // y cuando Chatwoot avisa de un cambio.
+//
+// Desde el 18/12 trae tambien el Google Calendar de quien mira (`calendario`
+// y `otros` en la respuesta): si no lo tiene conectado, se lo ofrece y lo
+// lleva a Ajustes -> Calendario; si lo tiene, pinta en gris lo demas que haya
+// en su calendario «Visitas · empresa», que es el unico que el CRM puede leer.
+// Eso es de cada uno: ni el administrador ve lo de otra persona.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMapGetter, useStore } from 'dashboard/composables/store';
@@ -21,12 +27,16 @@ import { leadAppConfig } from './leadApp';
 import { useEnVivo } from './enVivo';
 import {
   DIAS_CORTOS,
+  EVENTO,
   clienteDeLaAgenda,
+  cuandoEsElEvento,
   diaEnZona,
   diaLargo,
+  entradasPorDia,
   esDelMes,
   estadoDe,
   ESTADOS,
+  horaDelEvento,
   horaEnZona,
   mover,
   numeroDelDia,
@@ -36,12 +46,13 @@ import {
   semanasDelMes,
   textoDelRecordatorio,
   tituloDe,
-  visitasPorDia,
 } from './agenda';
 
 /** Visitas que caben escritas en la casilla de un dia del mes; el resto, "+N más". */
 const POR_CASILLA = 3;
 const CLAVE_VISTA = 'turuta_agenda_vista';
+/** Quien pulso «Ahora no» en el aviso de conectar el calendario, en este navegador. */
+const CLAVE_SIN_AVISO = 'turuta_agenda_sin_aviso_calendario';
 
 const route = useRoute();
 const router = useRouter();
@@ -69,6 +80,8 @@ const cargando = ref(false);
 const asesor = ref('');
 const elegida = ref(null);
 const detalle = ref(null);
+const eventoElegido = ref(null);
+const detalleDelEvento = ref(null);
 
 const zona = computed(() => datos.value?.zonaHoraria || '');
 const hoy = ref(diaEnZona(Date.now(), ''));
@@ -76,10 +89,46 @@ const hoy = ref(diaEnZona(Date.now(), ''));
 const dia = ref(hoy.value);
 
 const titulo = computed(() => tituloDe(vista.value, dia.value));
-const porDia = computed(() => visitasPorDia(datos.value?.visitas, zona.value));
+// Lo de cada dia: las visitas y lo demas de su Google Calendar, por hora.
+const entradas = computed(() =>
+  entradasPorDia(datos.value?.visitas, datos.value?.otros, zona.value)
+);
 const semanas = computed(() => semanasDelMes(dia.value));
 const semana = computed(() => semanaDe(dia.value));
 const total = computed(() => datos.value?.visitas?.length || 0);
+const otros = computed(() => datos.value?.otros?.length || 0);
+
+// El Google Calendar de quien mira. Null con una API anterior al 18/12.
+const calendario = computed(() => datos.value?.calendario || null);
+const pideConectar = computed(
+  () => !!calendario.value?.configurado && !calendario.value.conectado
+);
+const pideReconectar = computed(
+  () => !!calendario.value?.conectado && !!calendario.value.roto
+);
+const loLee = computed(
+  () => !!calendario.value?.conectado && !calendario.value.roto
+);
+const avisoCerrado = ref(false);
+try {
+  avisoCerrado.value = localStorage.getItem(CLAVE_SIN_AVISO) === '1';
+} catch {
+  // Sin almacenamiento, el aviso sale cada vez.
+}
+function cerrarAviso() {
+  avisoCerrado.value = true;
+  try {
+    localStorage.setItem(CLAVE_SIN_AVISO, '1');
+  } catch {
+    // Sin almacenamiento, vuelve a salir al recargar: no pasa nada.
+  }
+}
+/** A Ajustes -> Calendario, que es donde se conecta. */
+const irACalendario = () =>
+  router.push({
+    name: 'turuta_calendario',
+    params: { accountId: route.params.accountId },
+  });
 const esAdmin = computed(() => !!datos.value?.yo?.admin);
 const asesores = computed(() => datos.value?.asesores || []);
 
@@ -145,6 +194,21 @@ function ver(visita) {
   detalle.value?.open();
 }
 
+function verEvento(evento) {
+  eventoElegido.value = evento;
+  detalleDelEvento.value?.open();
+}
+
+const abrir = entrada =>
+  entrada.visita ? ver(entrada.visita) : verEvento(entrada.evento);
+
+function abrirEnGoogle() {
+  const enlace = eventoElegido.value?.enlace;
+  if (!enlace) return;
+  detalleDelEvento.value?.close();
+  window.open(enlace, '_blank', 'noopener,noreferrer');
+}
+
 function abrirChat() {
   const chat = elegida.value?.chat;
   if (!chat) return;
@@ -163,8 +227,26 @@ const cuandoEs = visita => {
   return `${escrito[0].toUpperCase()}${escrito.slice(1)}, ${hora}`;
 };
 
+// Lo que dice cada casilla del mes: la hora (si la tiene) y de quien o de que es.
+const horaDe = entrada =>
+  entrada.visita
+    ? horaEnZona(entrada.visita.en, zona.value)
+    : horaDelEvento(entrada.evento, zona.value);
+const textoDe = entrada =>
+  entrada.visita ? entrada.visita.cliente : entrada.evento.titulo;
+const claseDe = entrada =>
+  entrada.visita ? estadoDe(entrada.visita).clase : EVENTO.clase;
+const puntoDe = entrada =>
+  entrada.visita ? estadoDe(entrada.visita).punto : EVENTO.punto;
+const ayudaDe = entrada =>
+  `${horaDe(entrada)} · ${textoDe(entrada)} · ${
+    entrada.visita ? estadoDe(entrada.visita).nombre : EVENTO.nombre
+  }`;
+
 const BOTON =
   'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 text-xs rounded-lg outline outline-1 -outline-offset-1 outline-n-weak bg-n-solid-1 text-n-slate-12 hover:bg-n-alpha-2 whitespace-nowrap';
+const BOTON_PRINCIPAL =
+  'inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-n-brand text-white hover:brightness-110 whitespace-nowrap';
 </script>
 
 <template>
@@ -213,6 +295,9 @@ const BOTON =
         {{ titulo }}
         <span v-if="datos" class="text-xs font-normal text-n-slate-10">
           · {{ total }} {{ total === 1 ? 'visita' : 'visitas' }}
+          <template v-if="otros">
+            · {{ otros }} de tu Google Calendar
+          </template>
         </span>
       </span>
 
@@ -283,10 +368,91 @@ const BOTON =
         <i class="rounded-full size-2" :class="e.punto" />
         {{ e.nombre }}
       </span>
+      <span
+        v-if="loLee"
+        class="inline-flex items-center gap-1.5"
+        :title="`Lo demás que tienes en tu calendario «${calendario.nombre}» de Google. Solo lo ves tú.`"
+        data-test="leyenda-google"
+      >
+        <i class="rounded-full size-2" :class="EVENTO.punto" />
+        {{ EVENTO.nombre }}
+      </span>
+      <button
+        v-if="pideConectar && avisoCerrado"
+        type="button"
+        class="text-xs text-n-blue-11 hover:underline"
+        data-test="conectar-discreto"
+        @click="irACalendario"
+      >
+        Conectar mi Google Calendar
+      </button>
       <span class="text-n-slate-10 ltr:ml-auto rtl:mr-auto">
         Las visitas se agendan y se cambian desde la ficha del lead, en su chat.
       </span>
     </div>
+
+    <!-- El Google Calendar de quien mira: conectarlo, o volver a conectarlo -->
+    <div
+      v-if="pideReconectar"
+      class="flex flex-wrap items-center px-4 py-2.5 text-sm border-b gap-x-3 gap-y-2 border-n-weak bg-n-amber-2 text-n-amber-11"
+      role="status"
+      data-test="aviso-calendario"
+    >
+      <Icon icon="i-lucide-triangle-alert" class="flex-none size-4" />
+      <span class="min-w-0 grow basis-64">
+        Google dejó de aceptar la conexión con tu calendario
+        <template v-if="calendario.correo">({{ calendario.correo }})</template>.
+        Tus visitas siguen aquí, pero ya no se ponen en tu Google Calendar.
+      </span>
+      <button
+        type="button"
+        :class="BOTON_PRINCIPAL"
+        data-test="conectar"
+        @click="irACalendario"
+      >
+        Volver a conectar
+      </button>
+    </div>
+    <div
+      v-else-if="pideConectar && !avisoCerrado"
+      class="flex flex-wrap items-center px-4 py-2.5 text-sm border-b gap-x-3 gap-y-2 border-n-weak bg-n-blue-2 text-n-slate-12"
+      role="status"
+      data-test="aviso-calendario"
+    >
+      <Icon
+        icon="i-lucide-calendar-plus"
+        class="flex-none size-4 text-n-blue-11"
+      />
+      <span class="min-w-0 grow basis-64">
+        <strong class="font-medium">Conecta tu Google Calendar.</strong>
+        Todavía no lo tienes conectado. Al conectarlo, tus visitas se ponen
+        también ahí, con el aviso en el celular, y lo que anotes en ese
+        calendario se ve en esta agenda.
+      </span>
+      <button
+        type="button"
+        :class="BOTON_PRINCIPAL"
+        data-test="conectar"
+        @click="irACalendario"
+      >
+        Conectar mi calendario
+      </button>
+      <button
+        type="button"
+        :class="BOTON"
+        data-test="ahora-no"
+        @click="cerrarAviso"
+      >
+        Ahora no
+      </button>
+    </div>
+    <p
+      v-else-if="calendario?.aviso"
+      class="px-4 py-2 mb-0 text-xs border-b border-n-weak text-n-amber-11"
+      data-test="aviso-calendario"
+    >
+      {{ calendario.aviso }}
+    </p>
 
     <p v-if="error" class="px-4 py-3 mb-0 text-sm text-n-ruby-11" role="alert">
       {{ error }}
@@ -341,51 +507,55 @@ const BOTON =
               {{ numeroDelDia(d) }}
             </button>
 
-            <!-- En pantalla ancha, cada visita escrita -->
+            <!-- En pantalla ancha, cada visita (y cada evento suyo) escrita -->
             <div class="hidden min-w-0 gap-1 sm:grid">
               <button
-                v-for="v in (porDia[d] || []).slice(0, POR_CASILLA)"
-                :key="v.id"
+                v-for="x in (entradas[d] || []).slice(0, POR_CASILLA)"
+                :key="x.clave"
                 type="button"
                 class="flex items-center min-w-0 gap-1 px-1.5 py-0.5 text-[11.5px] rounded ltr:text-left rtl:text-right hover:brightness-95"
-                :class="estadoDe(v).clase"
-                :title="`${horaEnZona(v.en, zona)} · ${v.cliente} · ${estadoDe(v).nombre}`"
-                data-test="visita"
-                @click="ver(v)"
+                :class="claseDe(x)"
+                :title="ayudaDe(x)"
+                :data-test="x.tipo"
+                @click="abrir(x)"
               >
-                <span class="font-semibold whitespace-nowrap">
-                  {{ horaEnZona(v.en, zona) }}
+                <!-- Un evento de dia entero no tiene hora que poner -->
+                <span
+                  v-if="x.visita || !x.evento.dia"
+                  class="font-semibold whitespace-nowrap"
+                >
+                  {{ horaDe(x) }}
                 </span>
-                <span class="truncate">{{ v.cliente }}</span>
+                <span class="truncate">{{ textoDe(x) }}</span>
               </button>
               <button
-                v-if="(porDia[d] || []).length > POR_CASILLA"
+                v-if="(entradas[d] || []).length > POR_CASILLA"
                 type="button"
                 class="px-1.5 text-[11.5px] ltr:text-left rtl:text-right text-n-blue-11 hover:underline"
                 data-test="mas"
                 @click="verLaSemanaDe(d)"
               >
-                +{{ porDia[d].length - POR_CASILLA }} más
+                +{{ entradas[d].length - POR_CASILLA }} más
               </button>
             </div>
 
-            <!-- En el celular no cabe el texto: un punto por visita, y se
+            <!-- En el celular no cabe el texto: un punto por cada cosa, y se
                  pulsa el dia para verlas en la semana -->
             <button
-              v-if="(porDia[d] || []).length"
+              v-if="(entradas[d] || []).length"
               type="button"
               class="flex flex-wrap items-center gap-0.5 sm:hidden"
-              :aria-label="`${porDia[d].length} visitas el ${diaLargo(d)}`"
+              :aria-label="`Ver lo del ${diaLargo(d)} (${entradas[d].length})`"
               @click="verLaSemanaDe(d)"
             >
               <i
-                v-for="v in porDia[d].slice(0, 6)"
-                :key="v.id"
+                v-for="x in entradas[d].slice(0, 6)"
+                :key="x.clave"
                 class="rounded-full size-1.5"
-                :class="estadoDe(v).punto"
+                :class="puntoDe(x)"
               />
               <span class="text-[10px] text-n-slate-11 ltr:ml-0.5 rtl:mr-0.5">
-                {{ porDia[d].length }}
+                {{ entradas[d].length }}
               </span>
             </button>
           </div>
@@ -418,32 +588,57 @@ const BOTON =
             Hoy
           </span>
         </h2>
-        <button
-          v-for="v in porDia[d] || []"
-          :key="v.id"
-          type="button"
-          class="grid min-w-0 gap-0.5 px-2 py-1.5 text-xs rounded-lg ltr:text-left rtl:text-right hover:brightness-95"
-          :class="estadoDe(v).clase"
-          :title="estadoDe(v).nombre"
-          data-test="visita"
-          @click="ver(v)"
-        >
-          <span class="font-semibold">{{ horaEnZona(v.en, zona) }}</span>
-          <span class="font-medium truncate text-n-slate-12">
-            {{ v.cliente }}
-          </span>
-          <span class="truncate text-n-slate-11">
-            {{ propiedadDeLaVisita(v) || v.direccion || 'Sin propiedad' }}
-          </span>
-          <span
-            v-if="esAdmin && v.asesor"
-            class="truncate text-[11px] text-n-slate-11"
+        <template v-for="x in entradas[d] || []" :key="x.clave">
+          <button
+            v-if="x.visita"
+            type="button"
+            class="grid min-w-0 gap-0.5 px-2 py-1.5 text-xs rounded-lg ltr:text-left rtl:text-right hover:brightness-95"
+            :class="estadoDe(x.visita).clase"
+            :title="estadoDe(x.visita).nombre"
+            data-test="visita"
+            @click="ver(x.visita)"
           >
-            {{ v.asesor.nombre }}
-          </span>
-        </button>
+            <span class="font-semibold">
+              {{ horaEnZona(x.visita.en, zona) }}
+            </span>
+            <span class="font-medium truncate text-n-slate-12">
+              {{ x.visita.cliente }}
+            </span>
+            <span class="truncate text-n-slate-11">
+              {{
+                propiedadDeLaVisita(x.visita) ||
+                x.visita.direccion ||
+                'Sin propiedad'
+              }}
+            </span>
+            <span
+              v-if="esAdmin && x.visita.asesor"
+              class="truncate text-[11px] text-n-slate-11"
+            >
+              {{ x.visita.asesor.nombre }}
+            </span>
+          </button>
+          <!-- Lo demas de su Google Calendar -->
+          <button
+            v-else
+            type="button"
+            class="grid min-w-0 gap-0.5 px-2 py-1.5 text-xs rounded-lg ltr:text-left rtl:text-right hover:brightness-95"
+            :class="EVENTO.clase"
+            :title="EVENTO.nombre"
+            data-test="evento"
+            @click="verEvento(x.evento)"
+          >
+            <span class="font-semibold">
+              {{ horaDelEvento(x.evento, zona) }}
+            </span>
+            <span class="font-medium truncate">{{ x.evento.titulo }}</span>
+            <span v-if="x.evento.lugar" class="truncate text-n-slate-11">
+              {{ x.evento.lugar }}
+            </span>
+          </button>
+        </template>
         <p
-          v-if="!(porDia[d] || []).length"
+          v-if="!(entradas[d] || []).length"
           class="mb-0 text-[11.5px] text-n-slate-10"
         >
           Sin visitas
@@ -513,6 +708,45 @@ const BOTON =
             {{ textoDelRecordatorio(elegida) }}
           </dd>
         </template>
+      </dl>
+    </Dialog>
+
+    <!-- El detalle de algo de su Google Calendar -->
+    <Dialog
+      ref="detalleDelEvento"
+      solid
+      width="md"
+      :title="eventoElegido ? eventoElegido.titulo : ''"
+      confirm-button-label="Abrir en Google"
+      cancel-button-label="Cerrar"
+      :disable-confirm-button="!eventoElegido?.enlace"
+      @confirm="abrirEnGoogle"
+    >
+      <dl
+        v-if="eventoElegido"
+        class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 mb-0 text-sm list-none"
+        data-turuta="agenda-evento"
+      >
+        <dt class="text-n-slate-10">Cuándo</dt>
+        <dd class="mb-0 text-n-slate-12">
+          {{ cuandoEsElEvento(eventoElegido, zona) }}
+        </dd>
+        <template v-if="eventoElegido.lugar">
+          <dt class="text-n-slate-10">Dónde</dt>
+          <dd class="mb-0 break-words text-n-slate-12">
+            {{ eventoElegido.lugar }}
+          </dd>
+        </template>
+        <dt class="text-n-slate-10">Calendario</dt>
+        <dd class="mb-0 break-words text-n-slate-12">
+          «{{ calendario?.nombre }}», en tu Google Calendar
+          <template v-if="calendario?.correo">
+            ({{ calendario.correo }})
+          </template>
+          <span class="block text-xs text-n-slate-10">
+            Lo anotaste tú en Google Calendar. En el CRM solo lo ves tú.
+          </span>
+        </dd>
       </dl>
     </Dialog>
   </div>

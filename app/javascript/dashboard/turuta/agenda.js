@@ -202,6 +202,111 @@ export function visitasPorDia(visitas, zona) {
   return porDia;
 }
 
+// ------------------------------------------------- el Google Calendar propio
+//
+// Desde el 18/12 la agenda ensena tambien lo demas que quien mira tiene en SU
+// calendario de Google (el que el CRM creo en su cuenta, «Visitas · empresa»):
+// lo que el anote ahi. Viene en `otros`, aparte de las visitas. Con hora traen
+// `en` y `hasta` (instantes); los de dia entero, `dia` y `hastaDia` (el ultimo
+// incluido), que no dependen de la zona horaria.
+
+/** Como se pinta lo que viene del Google Calendar de quien mira. */
+export const EVENTO = {
+  nombre: 'De tu Google Calendar',
+  clase: 'bg-n-slate-3 text-n-slate-12',
+  punto: 'bg-n-slate-9',
+};
+
+/** Lo mas que se despliega un evento de varios dias (la rejilla del mes son 42). */
+const MAX_DIAS_DE_UN_EVENTO = 62;
+
+/**
+ * Los dias (AAAA-MM-DD) en que se pinta un evento de Google: todos los suyos
+ * si es de dia entero; si tiene hora, el dia en que empieza.
+ */
+export function diasDelEvento(evento, zona) {
+  if (evento?.dia) {
+    const ultimo =
+      evento.hastaDia && evento.hastaDia > evento.dia
+        ? evento.hastaDia
+        : evento.dia;
+    const dias = [];
+    for (
+      let d = evento.dia;
+      d <= ultimo && dias.length < MAX_DIAS_DE_UN_EVENTO;
+      d = sumarDias(d, 1)
+    ) {
+      dias.push(d);
+    }
+    return dias;
+  }
+  const dia = diaEnZona(evento?.en, zona);
+  return dia ? [dia] : [];
+}
+
+/**
+ * Lo que hay cada dia, junto: las visitas y lo demas del Google Calendar de
+ * quien mira. Primero lo de dia entero; despues, todo por hora.
+ * { 'AAAA-MM-DD': [{ tipo: 'visita' | 'evento', clave, visita | evento }] }
+ */
+export function entradasPorDia(visitas, otros, zona) {
+  const porDia = {};
+  const poner = (dia, entrada) => {
+    (porDia[dia] = porDia[dia] || []).push(entrada);
+  };
+  (visitas || []).forEach(v => {
+    const dia = diaEnZona(v.en, zona);
+    if (!dia) return;
+    poner(dia, {
+      tipo: 'visita',
+      clave: `v-${v.id}`,
+      cuando: new Date(v.en).getTime(),
+      visita: v,
+    });
+  });
+  (otros || []).forEach(e => {
+    // Los de dia entero, arriba: su «hora» es anterior a cualquier otra.
+    const cuando = e.dia ? 0 : new Date(e.en).getTime();
+    diasDelEvento(e, zona).forEach(dia =>
+      poner(dia, { tipo: 'evento', clave: `e-${e.id}`, cuando, evento: e })
+    );
+  });
+  Object.values(porDia).forEach(lista =>
+    lista.sort((a, b) => a.cuando - b.cuando)
+  );
+  return porDia;
+}
+
+/** "10:00 a. m.", o "Todo el día". */
+export const horaDelEvento = (evento, zona) =>
+  evento?.dia ? 'Todo el día' : horaEnZona(evento?.en, zona);
+
+const conMayuscula = texto => `${texto[0].toUpperCase()}${texto.slice(1)}`;
+
+/**
+ * Cuando es un evento, escrito entero: "Miércoles 16 de diciembre, 10:00 a. m.
+ * – 11:00 a. m.", "Viernes 25 de diciembre, todo el día" o "Del miércoles 30
+ * de diciembre al viernes 1 de enero".
+ */
+export function cuandoEsElEvento(evento, zona) {
+  if (evento?.dia) {
+    if (evento.hastaDia && evento.hastaDia > evento.dia)
+      return `Del ${diaLargo(evento.dia)} al ${diaLargo(evento.hastaDia)}`;
+    return `${conMayuscula(diaLargo(evento.dia))}, todo el día`;
+  }
+  const dia = diaEnZona(evento?.en, zona);
+  if (!dia) return '';
+  const empieza = `${conMayuscula(diaLargo(dia))}, ${horaEnZona(evento.en, zona)}`;
+  if (!evento.hasta) return empieza;
+  // Si acaba otro dia, se dice cual; si no, basta la hora.
+  const diaFinal = diaEnZona(evento.hasta, zona);
+  const acaba =
+    diaFinal && diaFinal !== dia
+      ? `${diaLargo(diaFinal)}, ${horaEnZona(evento.hasta, zona)}`
+      : horaEnZona(evento.hasta, zona);
+  return `${empieza} – ${acaba}`;
+}
+
 /** Como se pinta cada estado: su nombre y sus colores (los de Chatwoot). */
 export const ESTADOS = {
   SCHEDULED: {

@@ -361,6 +361,10 @@ const TARJETA =
             El CRM crea un calendario aparte y solo puede ver ese: no lee el
             resto de tu agenda ni tu correo.
           </li>
+          <li>
+            Lo que anotes tú en ese calendario desde Google Calendar se ve
+            también en la Agenda del CRM. Solo lo ves tú.
+          </li>
         </ul>
       </section>
     </div>
