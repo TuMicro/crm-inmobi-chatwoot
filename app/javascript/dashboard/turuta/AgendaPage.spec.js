@@ -470,12 +470,36 @@ describe('AgendaPage', () => {
     expect(w.find('[data-test="ver-todo"]').exists()).toBe(false);
     expect(
       w.find('[data-test="leyenda-google"]').attributes('title')
-    ).toContain('calendario principal');
+    ).toContain('los calendarios que ves en tu Google Calendar');
     await dia(w, '2026-12-16').find('[data-test="evento"]').trigger('click');
     const origen = w.find('[data-test="origen"]').text();
     expect(origen).toContain('Tu calendario principal de Google');
     expect(origen).toContain('ana@gmail.com');
     expect(origen).not.toContain('Visitas · MadHouse');
+  });
+
+  it('un evento de otro de sus calendarios dice de cuál', async () => {
+    api();
+    respuesta.calendario = { ...CONECTADO, todo: true, ofreceTodo: true };
+    respuesta.otros = [
+      {
+        id: 'nav',
+        titulo: 'Navidad',
+        en: null,
+        hasta: null,
+        dia: '2026-12-25',
+        hastaDia: '2026-12-25',
+        lugar: null,
+        enlace: null,
+        origen: 'otro',
+        calendario: 'Festivos en Perú',
+      },
+    ];
+    const w = await montar();
+    await dia(w, '2026-12-25').find('[data-test="evento"]').trigger('click');
+    const origen = w.find('[data-test="origen"]').text().replace(/\s+/g, ' ');
+    expect(origen).toContain('«Festivos en Perú», en tu Google Calendar');
+    expect(origen).toContain('Está en tu Google Calendar');
   });
 
   it('conectado sin su calendario principal: ofrece verlo, donde la instalación lo permite', async () => {

@@ -8,10 +8,11 @@
 // ?calendario=conectado (o =error). El CRM crea un calendario propio,
 // "Visitas · <empresa>", y solo puede tocar ese.
 //
-// Aparte, quien quiera puede pedir que la Agenda le ensene tambien su
-// calendario principal (21/12): es otra vuelta por Google, que le pide un
-// permiso mas, de solo lectura. Solo se ofrece donde la instalacion lo tiene
-// encendido (`estado.ofreceTodo`).
+// Aparte, quien quiera puede pedir que la Agenda le ensene todos sus eventos
+// de Google Calendar: los de los calendarios que tiene marcados ahi (21/12).
+// Es otra vuelta por Google, que le pide dos permisos mas, de solo lectura
+// (ver sus eventos y ver su lista de calendarios). Solo se ofrece donde la
+// instalacion lo tiene encendido (`estado.ofreceTodo`).
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useStore, useMapGetter } from 'dashboard/composables/store';
@@ -35,8 +36,8 @@ const estado = ref(null); // respuesta de /dashboard-app/calendar
 const error = ref('');
 const ocupado = ref(false); // saliendo a Google o desconectando
 const confirmando = ref(false); // "Desconectar" pide un segundo clic
-// Al conectar por primera vez: la casilla de "ver tambien mi calendario
-// principal". Sin marcar de entrada: es un permiso de mas y lo decide cada uno.
+// Al conectar por primera vez: la casilla de "ver todos mis eventos". Sin
+// marcar de entrada: son permisos de mas y lo decide cada uno.
 const conTodo = ref(false);
 
 // "Copia de todas las visitas" (solo administradores): los correos que
@@ -87,8 +88,8 @@ async function cargar() {
   }
 }
 
-// `todo`: pedirle a Google, ademas, permiso para ver los eventos de su
-// calendario principal. Quien ya lo tenia lo conserva al reconectar.
+// `todo`: pedirle a Google, ademas, permiso para ver los eventos de sus
+// calendarios. Quien ya lo tenia lo conserva al reconectar.
 async function conectar({ todo = false } = {}) {
   if (ocupado.value) return;
   ocupado.value = true;
@@ -132,7 +133,7 @@ async function dejarDeVerTodo() {
     await pedir(`/dashboard-app/calendar/todo?${quien.value}`, {
       method: 'DELETE',
     });
-    useAlert('Listo: la Agenda ya no enseña tu calendario principal.');
+    useAlert('Listo: la Agenda ya no enseña tus otros calendarios.');
     await cargar();
   } catch (e) {
     useAlert(`No se pudo cambiar: ${e.message}`);
@@ -304,10 +305,11 @@ const TARJETA =
               data-test="casilla-todo"
             />
             <span>
-              Ver también en la Agenda los eventos de mi calendario principal
+              Ver también en la Agenda todos mis eventos de Google Calendar
               <span class="block text-xs text-n-slate-11">
-                Google te pedirá un permiso más, solo para verlos. El CRM no
-                puede cambiarlos ni borrarlos, y solo los ves tú.
+                Google te pedirá permiso para ver tus eventos y la lista de tus
+                calendarios. El CRM no puede cambiarlos ni borrarlos, y solo los
+                ves tú.
               </span>
             </span>
           </label>
@@ -341,16 +343,16 @@ const TARJETA =
             Tus otros eventos en la Agenda
           </p>
           <p v-if="estado.todo" class="mb-0 text-sm text-n-slate-11">
-            La Agenda te enseña también los eventos de tu calendario principal
-            de Google ({{ estado.correo }}). Solo los ves tú, y el CRM no puede
-            cambiarlos.
+            La Agenda te enseña también los eventos de los calendarios que
+            tienes marcados en tu Google Calendar ({{ estado.correo }}). Solo
+            los ves tú, y el CRM no puede cambiarlos.
           </p>
           <p v-else class="mb-0 text-sm text-n-slate-11">
             Ahora la Agenda te enseña tus visitas y lo que anotes en el
             calendario «{{ estado.calendario }}». Si quieres ver también tus
             reuniones y citas de siempre, actívalo: Google te pedirá permiso
-            para ver los eventos de tus calendarios. Es solo de lectura, y solo
-            los ves tú.
+            para ver tus eventos y la lista de tus calendarios. Es solo de
+            lectura, y solo los ves tú.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -365,7 +367,7 @@ const TARJETA =
           />
           <Button
             v-else
-            label="Ver también mi calendario principal"
+            label="Ver todos mis eventos de Google Calendar"
             icon="i-lucide-eye"
             :is-loading="ocupado"
             data-test="activar-todo"
@@ -463,8 +465,9 @@ const TARJETA =
             El CRM crea un calendario aparte y solo puede ver ese: no lee el
             resto de tu agenda ni tu correo.
             <template v-if="estado.ofreceTodo || estado.todo">
-              Solo si activas «Ver también mi calendario principal» lee, además,
-              los eventos de ese calendario, sin poder cambiarlos.
+              Solo si activas «Ver todos mis eventos de Google Calendar» lee,
+              además, los eventos de los calendarios que tienes marcados ahí,
+              sin poder cambiarlos.
             </template>
           </li>
           <li>

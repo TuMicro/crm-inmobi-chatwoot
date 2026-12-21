@@ -106,13 +106,14 @@ describe('CalendarioPage', () => {
     expect(w.find('[data-turuta="calendario-todo"]').exists()).toBe(false);
   });
 
-  it('al conectar se puede pedir, con una casilla sin marcar de entrada, ver también el calendario principal', async () => {
+  it('al conectar se puede pedir, con una casilla sin marcar de entrada, ver también todos sus eventos de Google', async () => {
     const llamada = api({ ...BASE, ofreceTodo: true });
     vi.stubGlobal('location', { ...window.location, assign: vi.fn() });
     const w = await montar();
     const casilla = w.find('[data-test="casilla-todo"]');
     expect(casilla.element.checked).toBe(false);
-    expect(w.text()).toContain('Google te pedirá un permiso más');
+    expect(w.text()).toContain('todos mis eventos de Google Calendar');
+    expect(w.text()).toContain('la lista de tus');
     await casilla.setValue(true);
     await w.find('[data-test="conectar"]').trigger('click');
     await flushPromises();
@@ -132,7 +133,7 @@ describe('CalendarioPage', () => {
     const w = await montar();
     const tarjeta = w.find('[data-turuta="calendario-todo"]');
     expect(tarjeta.text()).toContain('Tus otros eventos en la Agenda');
-    expect(tarjeta.text()).toContain('solo de lectura');
+    expect(tarjeta.text().replace(/\s+/g, ' ')).toContain('solo de lectura');
     await tarjeta.find('[data-test="activar-todo"]').trigger('click');
     await flushPromises();
     const [url, init] = llamada.mock.calls.at(-1);
@@ -151,7 +152,9 @@ describe('CalendarioPage', () => {
     });
     const w = await montar();
     const tarjeta = w.find('[data-turuta="calendario-todo"]');
-    expect(tarjeta.text()).toContain('calendario principal');
+    expect(tarjeta.text().replace(/\s+/g, ' ')).toContain(
+      'los calendarios que tienes marcados en tu Google Calendar'
+    );
     expect(tarjeta.find('[data-test="activar-todo"]').exists()).toBe(false);
     await tarjeta.find('[data-test="dejar-todo"]').trigger('click');
     await flushPromises();
@@ -160,7 +163,7 @@ describe('CalendarioPage', () => {
       'https://api.crm.x/dashboard-app/calendar/todo?accountId=1&userId=7'
     );
     expect(alerta).toHaveBeenCalledWith(
-      'Listo: la Agenda ya no enseña tu calendario principal.'
+      'Listo: la Agenda ya no enseña tus otros calendarios.'
     );
   });
 

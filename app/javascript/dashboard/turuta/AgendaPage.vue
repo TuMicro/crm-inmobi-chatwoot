@@ -109,8 +109,9 @@ const pideReconectar = computed(
 const loLee = computed(
   () => !!calendario.value?.conectado && !calendario.value.roto
 );
-// Lee tambien su calendario principal (lo pidio en Ajustes → Calendario), o
-// puede pedirlo: se le ofrece con un enlace discreto.
+// Lee tambien sus otros calendarios de Google, los que tiene marcados ahi
+// (lo pidio en Ajustes → Calendario), o puede pedirlo: se le ofrece con un
+// enlace discreto.
 const leeTodo = computed(() => loLee.value && !!calendario.value.todo);
 const ofreceTodo = computed(
   () => loLee.value && !calendario.value.todo && !!calendario.value.ofreceTodo
@@ -379,7 +380,7 @@ const BOTON_PRINCIPAL =
         class="inline-flex items-center gap-1.5"
         :title="
           leeTodo
-            ? `Lo que tienes en tu calendario principal de Google y en «${calendario.nombre}». Solo lo ves tú.`
+            ? `Lo que tienes en los calendarios que ves en tu Google Calendar. Solo lo ves tú.`
             : `Lo demás que tienes en tu calendario «${calendario.nombre}» de Google. Solo lo ves tú.`
         "
         data-test="leyenda-google"
@@ -404,7 +405,7 @@ const BOTON_PRINCIPAL =
         data-test="ver-todo"
         @click="irACalendario"
       >
-        Ver también mi calendario principal
+        Ver todos mis eventos de Google
       </button>
       <span class="text-n-slate-10 ltr:ml-auto rtl:mr-auto">
         Las visitas se agendan y se cambian desde la ficha del lead, en su chat.
@@ -762,6 +763,10 @@ const BOTON_PRINCIPAL =
           <template v-if="eventoElegido.origen === 'principal'">
             Tu calendario principal de Google
           </template>
+          <template v-else-if="eventoElegido.origen === 'otro'">
+            «{{ eventoElegido.calendario || 'Otro calendario' }}», en tu Google
+            Calendar
+          </template>
           <template v-else>
             «{{ calendario?.nombre }}», en tu Google Calendar
           </template>
@@ -770,7 +775,8 @@ const BOTON_PRINCIPAL =
           </template>
           <span class="block text-xs text-n-slate-10">
             {{
-              eventoElegido.origen === 'principal'
+              eventoElegido.origen === 'principal' ||
+              eventoElegido.origen === 'otro'
                 ? 'Está en tu Google Calendar. En el CRM solo lo ves tú.'
                 : 'Lo anotaste tú en Google Calendar. En el CRM solo lo ves tú.'
             }}
