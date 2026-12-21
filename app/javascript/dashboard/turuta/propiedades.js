@@ -168,10 +168,13 @@ export function anchoDeLista(valor) {
 
 /**
  * El propietario de una propiedad, de lo que manda la API aparte de la
- * propiedad ({ propietarios: { "web/id": {nombre, contacto} },
+ * propiedad ({ propietarios: { "web/id": {nombre, contacto, rol} },
  * sitiosConPropietario }). Null si la web de esa propiedad no lo guarda (o
  * este CRM no tiene su clave): entonces la pagina no dice nada. Si lo guarda
  * pero esta propiedad no lo tiene, viene vacio: "sin cargar".
+ *
+ * `rol` (21/12): el contacto puede ser el propietario o el agente que lleva
+ * la propiedad por el; `rotulo` es como se le nombra en la pagina.
  */
 export function propietarioDe(propiedad, datos) {
   if (
@@ -182,7 +185,14 @@ export function propietarioDe(propiedad, datos) {
   const suyo = datos.propietarios?.[`${propiedad.site}/${propiedad.id}`];
   const nombre = suyo?.nombre || '';
   const contacto = suyo?.contacto || '';
-  return { nombre, contacto, cargado: !!(nombre || contacto) };
+  const rol = suyo?.rol === 'agente' ? 'agente' : 'propietario';
+  return {
+    nombre,
+    contacto,
+    rol,
+    rotulo: rol === 'agente' ? 'Agente a cargo' : 'Propietario',
+    cargado: !!(nombre || contacto),
+  };
 }
 
 /** De donde sale: la web, el codigo que usa el cliente y la direccion. */

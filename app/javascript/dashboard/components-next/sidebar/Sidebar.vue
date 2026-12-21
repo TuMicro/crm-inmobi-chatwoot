@@ -415,6 +415,16 @@ const menuItems = computed(() => {
         count: 'notifications/getUnreadCount',
       },
     },
+    // [turuta] Nuestra pagina: los leads en columnas por etapa. La ven
+    // todos; cada uno, los leads de los chats que ve. Va la primera, encima
+    // de Chats (21/12, MadHouse): es por donde se empieza el dia.
+    {
+      name: 'Turuta Tablero',
+      label: 'Tablero',
+      icon: 'i-lucide-square-kanban',
+      to: accountScopedRoute('turuta_tablero'),
+      activeOn: ['turuta_tablero'],
+    },
     {
       name: 'Conversation',
       label: t('SIDEBAR.CONVERSATIONS'),
@@ -629,15 +639,6 @@ const menuItems = computed(() => {
           },
         ]
       : []),
-    // [turuta] Nuestra pagina: los leads en columnas por etapa. La ven
-    // todos; cada uno, los leads de los chats que ve.
-    {
-      name: 'Turuta Tablero',
-      label: 'Tablero',
-      icon: 'i-lucide-square-kanban',
-      to: accountScopedRoute('turuta_tablero'),
-      activeOn: ['turuta_tablero'],
-    },
     // [turuta] Nuestra pagina: las visitas agendadas, en un calendario.
     {
       name: 'Turuta Agenda',

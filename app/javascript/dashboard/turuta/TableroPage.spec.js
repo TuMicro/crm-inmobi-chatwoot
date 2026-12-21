@@ -197,9 +197,23 @@ const MoverFalso = {
   render: () => null,
 };
 
+// Las notas del contacto son las del panel del chat: aqui basta saber de
+// que contacto se piden.
+const NotasFalsas = {
+  name: 'ContactNotes',
+  props: { contactId: [String, Number], libre: Boolean },
+  template: '<div data-test="notas-falsas">{{ contactId }}</div>',
+};
+
 const montar = async () => {
   const w = mount(TableroPage, {
-    global: { stubs: { Icon: true, TableroMover: MoverFalso } },
+    global: {
+      stubs: {
+        Icon: true,
+        TableroMover: MoverFalso,
+        ContactNotes: NotasFalsas,
+      },
+    },
   });
   await flushPromises();
   return w;
@@ -284,12 +298,18 @@ describe('TableroPage', () => {
     expect(maria.text()).toContain('BAR-586');
     expect(maria.text()).toContain('Dúplex en Barranco');
     expect(maria.text()).toContain('¿Cuál es el precio?');
-    expect(maria.find('[data-test="ia"]').text()).toContain('IA atendiendo');
+    // Quien atiende va en un icono; el texto, al pasar el raton.
+    expect(maria.find('[data-test="ia"]').attributes('title')).toBe(
+      'IA atendiendo'
+    );
+    expect(maria.find('[data-test="ia"]').text()).toBe('');
     expect(maria.find('[data-test="sin-responder"]').exists()).toBe(false);
 
     const roberto = w.find('[data-lead="b"]');
     expect(roberto.text()).toContain('Sin propiedad');
-    expect(roberto.find('[data-test="asesor"]').text()).toBe('Ana');
+    expect(roberto.find('[data-test="asesor"]').attributes('title')).toBe(
+      'Atiende Ana'
+    );
     expect(roberto.find('[data-test="sin-responder"]').text()).toBe('2');
     expect(
       roberto.find('[data-test="sin-responder"]').attributes('title')
@@ -627,6 +647,45 @@ describe('TableroPage', () => {
       'Para ver el tablero hay que entrar al CRM con tu usuario'
     );
     expect(w.find('[data-test="columnas"]').exists()).toBe(false);
+  });
+
+  it('el botón de notas de la tarjeta abre a un lado las notas de su contacto', async () => {
+    api();
+    tablero.leads[1].contacto = 512;
+    const w = await montar();
+    await w.find('[data-lead="b"] [data-test="notas"]').trigger('click');
+    await flushPromises();
+    const previa = w.find('[data-turuta="tablero-previa"]');
+    expect(previa.find('[data-test="notas-falsas"]').text()).toBe('512');
+    expect(
+      previa.find('[data-test="pestana-notas"]').attributes('aria-selected')
+    ).toBe('true');
+    // No abre el chat ni pide sus mensajes para pintarlos.
+    expect(empujar).not.toHaveBeenCalled();
+    expect(previa.find('[data-test="mensajes"]').exists()).toBe(false);
+
+    // De ahi se pasa a los mensajes y se vuelve, sin cerrar.
+    await previa.find('[data-test="pestana-mensajes"]').trigger('click');
+    expect(previa.find('[data-test="mensajes"]').exists()).toBe(true);
+    expect(previa.find('[data-test="notas-falsas"]').exists()).toBe(false);
+
+    // Pulsar la tarjeta abre siempre los mensajes, aunque antes se mirasen las notas.
+    await w.find('[data-lead="b"] [data-test="notas"]').trigger('click');
+    await w.find('[data-lead="a"]').trigger('click');
+    await flushPromises();
+    expect(
+      w.find('[data-test="pestana-mensajes"]').attributes('aria-selected')
+    ).toBe('true');
+  });
+
+  it('un lead sin contacto dice que no hay dónde anotar', async () => {
+    api();
+    const w = await montar();
+    await w.find('[data-lead="c"] [data-test="notas"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-test="notas-del-lead"]').text()).toContain(
+      'todavía no tiene un contacto'
+    );
   });
 
   it('con un filtro de arriba puesto lo dice bien a la vista, y se quita con su aspa', async () => {

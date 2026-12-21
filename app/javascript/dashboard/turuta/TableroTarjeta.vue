@@ -2,8 +2,9 @@
 // [turuta] La tarjeta de un lead en el tablero (TableroPage.vue).
 //
 // Pulsarla abre la vista previa de su chat; el boton «Abrir chat» lleva a la
-// conversacion. Arrastrarla a otra columna la cambia de etapa: eso lo lleva
-// la pagina, aqui solo se pinta.
+// conversacion y el de las notas abre las notas de su contacto. Arrastrarla
+// a otra columna la cambia de etapa: eso lo lleva la pagina, aqui solo se
+// pinta.
 import { computed } from 'vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
 import {
@@ -28,7 +29,32 @@ const props = defineProps({
   ocupada: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['ver', 'chat']);
+const emit = defineEmits(['ver', 'chat', 'notas']);
+
+// Quien atiende, en un icono (21/12, MadHouse): el texto ocupaba media
+// tarjeta. El nombre queda al pasar el raton y en la vista previa.
+const atiende = computed(() => {
+  if (props.lead.ia)
+    return {
+      de: 'ia',
+      icono: 'i-lucide-sparkles',
+      clase: 'bg-n-teal-3 text-n-teal-11',
+      texto: quienAtiende(props.lead),
+    };
+  if (props.lead.asesor)
+    return {
+      de: 'asesor',
+      icono: 'i-lucide-user-round',
+      clase: 'bg-n-blue-3 text-n-blue-11',
+      texto: `Atiende ${quienAtiende(props.lead)}`,
+    };
+  return {
+    de: 'asesor',
+    icono: 'i-lucide-user-round-x',
+    clase: 'bg-n-alpha-2 text-n-slate-10',
+    texto: quienAtiende(props.lead),
+  };
+});
 
 const sinResponder = computed(() => {
   const n = props.lead.sinResponder || 0;
@@ -152,24 +178,28 @@ const visita = computed(() => {
       class="flex items-center gap-1.5 pt-1.5 border-t border-n-weak min-h-[26px]"
     >
       <span
-        v-if="lead.ia"
-        class="inline-flex items-center gap-1 px-2 py-px text-[11.5px] font-semibold rounded-full whitespace-nowrap bg-n-teal-3 text-n-teal-11"
-        data-test="ia"
+        class="grid rounded-full size-[26px] place-items-center shrink-0"
+        :class="atiende.clase"
+        role="img"
+        :title="atiende.texto"
+        :aria-label="atiende.texto"
+        :data-test="atiende.de"
       >
-        <Icon icon="i-lucide-sparkles" class="size-3" />
-        IA atendiendo
-      </span>
-      <span
-        v-else
-        class="inline-flex items-center min-w-0 gap-1 text-[11.5px] text-n-slate-11"
-        data-test="asesor"
-      >
-        <Icon icon="i-lucide-user-round" class="size-3 shrink-0" />
-        <span class="truncate">{{ quienAtiende(lead) }}</span>
+        <Icon :icon="atiende.icono" class="size-3.5" />
       </span>
       <button
         type="button"
-        class="h-[26px] px-2 text-xs font-semibold rounded-md outline outline-1 outline-n-brand text-n-blue-11 bg-n-solid-1 hover:bg-n-brand hover:text-white whitespace-nowrap ltr:ml-auto rtl:mr-auto"
+        class="grid rounded-md size-[26px] place-items-center shrink-0 outline outline-1 outline-n-weak text-n-slate-11 bg-n-solid-1 hover:bg-n-alpha-2 hover:text-n-slate-12 ltr:ml-auto rtl:mr-auto"
+        title="Ver sus notas"
+        :aria-label="`Ver las notas de ${lead.nombre}`"
+        data-test="notas"
+        @click.stop="emit('notas')"
+      >
+        <Icon icon="i-lucide-sticky-note" class="size-3.5" />
+      </button>
+      <button
+        type="button"
+        class="h-[26px] px-2 text-xs font-semibold rounded-md outline outline-1 outline-n-brand text-n-blue-11 bg-n-solid-1 hover:bg-n-brand hover:text-white whitespace-nowrap"
         @click.stop="emit('chat')"
       >
         Abrir chat

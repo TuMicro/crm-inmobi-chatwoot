@@ -568,14 +568,33 @@ describe('el propietario de una propiedad (15/12)', () => {
     ).toEqual({
       nombre: 'Rosa Almeida',
       contacto: '999 111 222',
+      rol: 'propietario',
+      rotulo: 'Propietario',
       cargado: true,
     });
+  });
+
+  it('si el contacto es el agente que lleva la propiedad, lo dice', () => {
+    expect(
+      propietarioDe(p, {
+        sitiosConPropietario: ['madhouse'],
+        propietarios: {
+          'madhouse/p1': { nombre: 'Ana Ruiz', contacto: '', rol: 'agente' },
+        },
+      })
+    ).toMatchObject({ rol: 'agente', rotulo: 'Agente a cargo', cargado: true });
   });
 
   it('si su web lo guarda pero esta propiedad no lo tiene: sin cargar', () => {
     expect(
       propietarioDe(p, { sitiosConPropietario: ['madhouse'], propietarios: {} })
-    ).toEqual({ nombre: '', contacto: '', cargado: false });
+    ).toEqual({
+      nombre: '',
+      contacto: '',
+      rol: 'propietario',
+      rotulo: 'Propietario',
+      cargado: false,
+    });
   });
 
   it('si su web no lo guarda (o el CRM no tiene su clave), no se dice nada', () => {

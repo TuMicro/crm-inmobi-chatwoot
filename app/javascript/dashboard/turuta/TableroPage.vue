@@ -87,6 +87,12 @@ const verFiltros = ref(false);
 const verEtapas = ref(false);
 
 const abierto = ref(null); // el id del lead de la vista previa
+// Lo que ensena la vista previa: sus mensajes o las notas de su contacto.
+const pestana = ref('mensajes');
+function ver(id, que = 'mensajes') {
+  pestana.value = que;
+  abierto.value = id;
+}
 const moviendo = ref(null); // el id del lead cuyo cambio se esta guardando
 const sobre = ref(null); // la columna sobre la que se arrastra
 const arrastrando = ref(false); // hay una tarjeta en el aire
@@ -924,7 +930,8 @@ const BOTON =
                 :ahora="ahora"
                 :elegida="element.id === abierto"
                 :ocupada="element.id === moviendo"
-                @ver="abierto = element.id"
+                @ver="ver(element.id)"
+                @notas="ver(element.id, 'notas')"
                 @chat="abrirChat(element)"
               />
             </template>
@@ -974,6 +981,8 @@ const BOTON =
         :definiciones="definiciones"
         :zona="zona"
         :ocupada="!!moviendo"
+        :pestana="pestana"
+        @pestana="pestana = $event"
         @cerrar="abierto = null"
         @chat="abrirChat(elAbierto)"
         @mover="moverA(elAbierto, $event)"

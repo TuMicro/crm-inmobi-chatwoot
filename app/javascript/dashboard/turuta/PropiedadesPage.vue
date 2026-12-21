@@ -1245,7 +1245,11 @@ const TITULO = 'mb-0 text-base font-medium text-n-slate-12';
                     icon="i-lucide-key-round"
                     class="size-3.5 shrink-0 text-n-slate-10"
                   />
-                  <span class="text-n-slate-10">Propietario:</span>
+                  <span class="text-n-slate-10">
+                    {{
+                      propietario.cargado ? propietario.rotulo : 'Propietario'
+                    }}:
+                  </span>
                   <template v-if="propietario.cargado">
                     <span
                       v-if="propietario.nombre"

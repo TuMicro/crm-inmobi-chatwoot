@@ -20,6 +20,8 @@ import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
 
 const props = defineProps({
   contactId: { type: [String, Number], required: true },
+  // Sin tope de alto: donde va, ya se desplaza (la vista previa del tablero).
+  libre: { type: Boolean, default: false },
 });
 
 const store = useStore();
@@ -41,8 +43,25 @@ const guardando = ref(false);
 
 // Las que deja la IA empiezan por "IA:" y van con el token del administrador:
 // salian como "Tu". Se firman como IA.
+const esDeLaIa = nota => /^\s*IA:/.test(nota?.content || '');
+
+// Cada nota, con el color de quien la escribio (21/12, MadHouse): verde
+// azulado las de la IA y azul las de una persona, los mismos de los mensajes
+// en la vista previa del tablero. Se distinguen de un vistazo, sin leer la
+// firma.
+const COLOR = {
+  ia: 'bg-n-teal-2 ltr:border-l-[3px] rtl:border-r-[3px] border-l-n-teal-9 border-r-n-teal-9',
+  asesor:
+    'bg-n-blue-2 ltr:border-l-[3px] rtl:border-r-[3px] border-l-n-blue-9 border-r-n-blue-9',
+};
+const FIRMA = {
+  ia: 'text-n-teal-11',
+  asesor: 'text-n-blue-11',
+};
+const de = nota => (esDeLaIa(nota) ? 'ia' : 'asesor');
+
 const quien = nota => {
-  if (/^\s*IA:/.test(nota?.content || '')) return 'IA';
+  if (esDeLaIa(nota)) return 'IA';
   if (nota?.user?.id === currentUser.value?.id) return 'Tú';
   return nota?.user?.name || 'Bot';
 };
@@ -170,16 +189,21 @@ watch(
 
     <ul
       v-else-if="notas.length"
-      class="flex flex-col m-0 overflow-y-auto list-none max-h-[300px]"
+      class="flex flex-col gap-1.5 px-2 pb-2 m-0 list-none"
+      :class="libre ? '' : 'overflow-y-auto max-h-[300px]'"
     >
       <li
         v-for="nota in notas"
         :key="nota.id"
-        class="px-4 py-3 border-b border-n-weak last:border-b-0 group/nota"
+        class="px-3 py-2.5 rounded-md group/nota"
+        :class="COLOR[de(nota)]"
+        :data-de="de(nota)"
       >
         <div class="flex items-center justify-between gap-2">
           <span class="min-w-0 text-xs truncate text-n-slate-11">
-            <span class="font-medium text-n-slate-12">{{ quien(nota) }}</span>
+            <span class="font-semibold" :class="FIRMA[de(nota)]">
+              {{ quien(nota) }}
+            </span>
             · {{ hace(nota) }}
           </span>
           <span

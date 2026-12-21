@@ -4,11 +4,17 @@
 // decidir sin abrir la conversacion. Los mensajes se le piden a Chatwoot con
 // la sesion de quien mira, asi que valen sus permisos de siempre.
 //
+// Tiene dos pestanas (21/12, MadHouse): «Mensajes» y «Notas», las del
+// contacto, que son las mismas del panel del chat (ContactNotes.vue) y se
+// pueden anadir y corregir desde aqui. El boton de notas de la tarjeta abre
+// directamente la segunda.
+//
 // Tambien deja cambiar de etapa con un selector: es el mismo movimiento que
 // arrastrar la tarjeta, para quien no puede o no quiere arrastrar.
 import { computed, ref, watch } from 'vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
 import MessageApi from 'dashboard/api/inbox/message';
+import ContactNotes from './ContactNotes.vue';
 import {
   ESTADO_DE_VISITA,
   colorDeAvatar,
@@ -30,9 +36,17 @@ const props = defineProps({
   definiciones: { type: Array, default: () => [] },
   zona: { type: String, default: '' },
   ocupada: { type: Boolean, default: false },
+  // 'mensajes' o 'notas': lo decide quien la abre (la tarjeta o su boton).
+  pestana: { type: String, default: 'mensajes' },
 });
 
-const emit = defineEmits(['cerrar', 'chat', 'mover']);
+const emit = defineEmits(['cerrar', 'chat', 'mover', 'pestana']);
+
+const PESTANAS = [
+  { clave: 'mensajes', nombre: 'Mensajes', icono: 'i-lucide-message-circle' },
+  { clave: 'notas', nombre: 'Notas', icono: 'i-lucide-sticky-note' },
+];
+const enNotas = computed(() => props.pestana === 'notas');
 
 const mensajes = ref([]);
 // Si el chat tiene mas mensajes que los que se pintan aqui.
@@ -224,6 +238,43 @@ const alMover = e => {
     </div>
 
     <div
+      class="flex border-b border-n-weak bg-n-solid-2"
+      role="tablist"
+      aria-label="Qué ver de este lead"
+    >
+      <button
+        v-for="p in PESTANAS"
+        :key="p.clave"
+        type="button"
+        role="tab"
+        class="inline-flex items-center justify-center flex-1 gap-1.5 h-9 text-xs border-b-2"
+        :class="
+          pestana === p.clave
+            ? 'border-n-brand text-n-blue-11 font-semibold'
+            : 'border-transparent text-n-slate-11 hover:text-n-slate-12'
+        "
+        :aria-selected="pestana === p.clave"
+        :data-test="`pestana-${p.clave}`"
+        @click="emit('pestana', p.clave)"
+      >
+        <Icon :icon="p.icono" class="size-3.5" />
+        {{ p.nombre }}
+      </button>
+    </div>
+
+    <div
+      v-if="enNotas"
+      class="flex-1 min-h-0 overflow-y-auto bg-n-surface-1"
+      data-test="notas-del-lead"
+    >
+      <ContactNotes v-if="lead.contacto" :contact-id="lead.contacto" libre />
+      <p v-else class="p-3 mb-0 text-xs text-n-slate-10">
+        Este lead todavía no tiene un contacto donde anotar.
+      </p>
+    </div>
+
+    <div
+      v-else
       ref="lista"
       class="grid content-start flex-1 min-h-0 gap-2 p-3 overflow-y-auto bg-n-surface-1"
       data-test="mensajes"
@@ -263,7 +314,7 @@ const alMover = e => {
 
     <footer class="flex items-center gap-2 px-3 py-2.5 border-t border-n-weak">
       <span class="text-xs text-n-slate-10" data-test="pie-de-mensajes">
-        {{ pie }}
+        {{ enNotas ? 'Las notas de su contacto. Las ve el equipo.' : pie }}
       </span>
       <button
         type="button"
