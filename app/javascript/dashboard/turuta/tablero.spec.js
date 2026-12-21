@@ -33,6 +33,7 @@ import {
   ordenParaGuardar,
   pasaFiltros,
   quienAtiende,
+  quienesAtienden,
   resumen,
   textoDelUltimo,
   visitaPorVenir,
@@ -508,6 +509,27 @@ describe('cómo se escribe cada dato', () => {
       'Ana'
     );
     expect(quienAtiende(lead('a'))).toBe('Sin asignar');
+    // Con asesor asignado y la IA contestando, los dos.
+    expect(
+      quienAtiende(lead('a', { ia: true, asesor: { id: 3, nombre: 'Ana' } }))
+    ).toBe('IA atendiendo · Ana');
+  });
+
+  it('los iconos de la tarjeta: el asesor y la IA son dos cosas, y pueden ir juntas', () => {
+    const ana = { id: 3, nombre: 'Ana' };
+    expect(quienesAtienden(lead('a', { ia: true, asesor: ana }))).toEqual([
+      { de: 'asesor', texto: 'Asignado a Ana' },
+      { de: 'ia', texto: 'IA atendiendo' },
+    ]);
+    expect(quienesAtienden(lead('a', { asesor: ana }))).toEqual([
+      { de: 'asesor', texto: 'Atiende Ana' },
+    ]);
+    expect(quienesAtienden(lead('a', { ia: true }))).toEqual([
+      { de: 'ia', texto: 'IA atendiendo' },
+    ]);
+    expect(quienesAtienden(lead('a'))).toEqual([
+      { de: 'nadie', texto: 'Sin asignar' },
+    ]);
   });
 
   it('el color del avatar es siempre el mismo para el mismo lead', () => {

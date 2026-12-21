@@ -458,11 +458,36 @@ export const ESTADO_DE_VISITA = {
   RESCHEDULE_REQUESTED: 'Pide reprogramar',
 };
 
-/** Quien atiende, en una frase: la IA, el asesor por su nombre, o nadie todavia. */
+/**
+ * Quien atiende, en una frase: la IA, el asesor por su nombre, o nadie
+ * todavia. Un lead puede tener asesor asignado y a la IA contestando a la
+ * vez (la IA lo entrega por detras y sigue): entonces, los dos.
+ */
 export function quienAtiende(lead) {
+  if (lead.ia && lead.asesor) return `IA atendiendo · ${lead.asesor.nombre}`;
   if (lead.ia) return 'IA atendiendo';
   if (lead.asesor) return lead.asesor.nombre;
   return 'Sin asignar';
+}
+
+/**
+ * Los iconos de quien atiende en el pie de la tarjeta (21/12, MadHouse): uno
+ * por el asesor asignado y otro por la IA, si esta contestando. Son dos
+ * cosas distintas y pueden darse a la vez; antes, con la IA activa, el
+ * asesor no salia. Sin ninguno de los dos, «Sin asignar».
+ */
+export function quienesAtienden(lead) {
+  const salida = [];
+  if (lead.asesor)
+    salida.push({
+      de: 'asesor',
+      texto: lead.ia
+        ? `Asignado a ${lead.asesor.nombre}`
+        : `Atiende ${lead.asesor.nombre}`,
+    });
+  if (lead.ia) salida.push({ de: 'ia', texto: 'IA atendiendo' });
+  if (!salida.length) salida.push({ de: 'nadie', texto: 'Sin asignar' });
+  return salida;
 }
 
 /**

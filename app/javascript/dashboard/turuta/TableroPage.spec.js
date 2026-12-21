@@ -649,6 +649,28 @@ describe('TableroPage', () => {
     expect(w.find('[data-test="columnas"]').exists()).toBe(false);
   });
 
+  it('con asesor asignado y la IA contestando, la tarjeta enseña los dos iconos', async () => {
+    api();
+    // María: la atiende la IA y además está asignada a Ana.
+    tablero.leads[0].asesor = { id: 3, nombre: 'Ana' };
+    const w = await montar();
+    const maria = w.find('[data-lead="a"]');
+    expect(maria.find('[data-test="asesor"]').attributes('title')).toBe(
+      'Asignado a Ana'
+    );
+    expect(maria.find('[data-test="ia"]').attributes('title')).toBe(
+      'IA atendiendo'
+    );
+    // Roberto, solo con asesor: un icono. Y uno sin nadie, el de «Sin asignar».
+    const roberto = w.find('[data-lead="b"]');
+    expect(roberto.find('[data-test="ia"]').exists()).toBe(false);
+    tablero.leads[1].asesor = null;
+    const otro = await montar();
+    expect(
+      otro.find('[data-lead="b"] [data-test="sin-asignar"]').attributes('title')
+    ).toBe('Sin asignar');
+  });
+
   it('el botón de notas de la tarjeta abre a un lado las notas de su contacto', async () => {
     api();
     tablero.leads[1].contacto = 512;

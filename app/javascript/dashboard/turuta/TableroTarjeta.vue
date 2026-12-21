@@ -13,7 +13,7 @@ import {
   cuandoEsLaVisita,
   hace,
   iniciales,
-  quienAtiende,
+  quienesAtienden,
   textoDelUltimo,
   visitaPorVenir,
 } from './tablero';
@@ -31,30 +31,21 @@ const props = defineProps({
 
 const emit = defineEmits(['ver', 'chat', 'notas']);
 
-// Quien atiende, en un icono (21/12, MadHouse): el texto ocupaba media
-// tarjeta. El nombre queda al pasar el raton y en la vista previa.
-const atiende = computed(() => {
-  if (props.lead.ia)
-    return {
-      de: 'ia',
-      icono: 'i-lucide-sparkles',
-      clase: 'bg-n-teal-3 text-n-teal-11',
-      texto: quienAtiende(props.lead),
-    };
-  if (props.lead.asesor)
-    return {
-      de: 'asesor',
-      icono: 'i-lucide-user-round',
-      clase: 'bg-n-blue-3 text-n-blue-11',
-      texto: `Atiende ${quienAtiende(props.lead)}`,
-    };
-  return {
-    de: 'asesor',
+// Quien atiende, en iconos (21/12, MadHouse): el texto ocupaba media
+// tarjeta. Uno por el asesor asignado y otro por la IA, si contesta ella;
+// pueden salir los dos. El nombre queda al pasar el raton y en la vista
+// previa.
+const ASPECTO = {
+  asesor: { icono: 'i-lucide-user-round', clase: 'bg-n-blue-3 text-n-blue-11' },
+  ia: { icono: 'i-lucide-sparkles', clase: 'bg-n-teal-3 text-n-teal-11' },
+  nadie: {
     icono: 'i-lucide-user-round-x',
     clase: 'bg-n-alpha-2 text-n-slate-10',
-    texto: quienAtiende(props.lead),
-  };
-});
+  },
+};
+const atienden = computed(() =>
+  quienesAtienden(props.lead).map(a => ({ ...a, ...ASPECTO[a.de] }))
+);
 
 const sinResponder = computed(() => {
   const n = props.lead.sinResponder || 0;
@@ -178,14 +169,16 @@ const visita = computed(() => {
       class="flex items-center gap-1.5 pt-1.5 border-t border-n-weak min-h-[26px]"
     >
       <span
+        v-for="a in atienden"
+        :key="a.de"
         class="grid rounded-full size-[26px] place-items-center shrink-0"
-        :class="atiende.clase"
+        :class="a.clase"
         role="img"
-        :title="atiende.texto"
-        :aria-label="atiende.texto"
-        :data-test="atiende.de"
+        :title="a.texto"
+        :aria-label="a.texto"
+        :data-test="a.de === 'nadie' ? 'sin-asignar' : a.de"
       >
-        <Icon :icon="atiende.icono" class="size-3.5" />
+        <Icon :icon="a.icono" class="size-3.5" />
       </span>
       <button
         type="button"
