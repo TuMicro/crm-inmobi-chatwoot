@@ -11,6 +11,7 @@ import ColoresDeEtapaPage from './ColoresDeEtapaPage.vue';
 import MensajesMasivosPage from './MensajesMasivosPage.vue';
 import TableroPage from './TableroPage.vue';
 import AgendaPage from './AgendaPage.vue';
+import DocumentosPage from './DocumentosPage.vue';
 
 export const routes = [
   {
@@ -27,6 +28,14 @@ export const routes = [
     component: AgendaPage,
     // Todos: el administrador ve las visitas del equipo; el asesor, las
     // suyas. La API lo comprueba.
+    meta: { permissions: ['administrator', 'agent'] },
+  },
+  {
+    path: frontendURL('accounts/:accountId/turuta/documentos'),
+    name: 'turuta_documentos',
+    component: DocumentosPage,
+    // Todos: los documentos del equipo los ve cualquiera; los de solo
+    // administradores, y subir o borrar, lo comprueba la API con Chatwoot.
     meta: { permissions: ['administrator', 'agent'] },
   },
   {

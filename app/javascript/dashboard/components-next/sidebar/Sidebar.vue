@@ -655,6 +655,15 @@ const menuItems = computed(() => {
       to: accountScopedRoute('turuta_propiedades'),
       activeOn: ['turuta_propiedades'],
     },
+    // [turuta] Nuestra pagina: los documentos de la empresa (21/12). La ven
+    // todos; los de solo administradores no le llegan a un asesor.
+    {
+      name: 'Turuta Documentos',
+      label: 'Documentos',
+      icon: 'i-lucide-folder-open',
+      to: accountScopedRoute('turuta_documentos'),
+      activeOn: ['turuta_documentos'],
+    },
     // [turuta] Nuestra pagina: la misma plantilla a todos los chats de un
     // filtro. Administradores y asesores; cada uno alcanza los chats que ve.
     {
