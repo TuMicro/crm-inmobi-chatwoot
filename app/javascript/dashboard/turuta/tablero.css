@@ -36,9 +36,39 @@
   flex: 1 1 auto;
 }
 
+/* Sin seleccion de texto en las tarjetas (21/12): al arrastrar con el raton,
+ * el navegador iba marcando el texto de todas las tarjetas por las que
+ * pasaba. Una tarjeta no deja empezar una seleccion y, con una en el aire,
+ * tampoco el resto del tablero. Para copiar un dato esta la vista previa. */
 .turuta-ta {
   cursor: grab;
   touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-turuta='tablero'].arrastrando,
+[data-turuta='tablero'].arrastrando * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* El agarre de una etapa, en la fila «Etapas»: de ahi se arrastra. */
+.turuta-agarre {
+  cursor: grab;
+  touch-action: none;
+}
+
+/* El buscador con algo escrito: que se note que el tablero esta filtrado. */
+.turuta-buscando {
+  outline: 2px solid rgb(var(--blue-9)) !important;
+  background: rgb(var(--blue-3)) !important;
+}
+
+/* La fila que dice que se esta filtrando. */
+.turuta-filtrando {
+  background: rgb(var(--blue-3));
+  color: rgb(var(--blue-11));
 }
 
 /* El hueco que deja la tarjeta mientras se arrastra. */

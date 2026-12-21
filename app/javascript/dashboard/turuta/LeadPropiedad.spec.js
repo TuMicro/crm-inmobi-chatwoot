@@ -55,9 +55,9 @@ function api({ falla } = {}) {
   );
 }
 
-const montar = async lead => {
+const montar = async (lead, extra = {}) => {
   const w = mount(LeadPropiedad, {
-    props: { lead },
+    props: { lead, ...extra },
     global: { stubs: { Icon: true } },
   });
   await flushPromises();
@@ -131,6 +131,61 @@ describe('LeadPropiedad', () => {
     expect(guardado.init.headers['X-Chatwoot-Usuario']).toBe('U');
     // Se ve ya la nueva, sin esperar a que la ficha se vuelva a leer.
     expect(w.find('[data-test="actual"]').text()).toBe('Oficina en San Borja');
+  });
+
+  it('en «Atributos de contacto» la lista está siempre a la vista y guarda al elegir', async () => {
+    api();
+    const w = await montar(
+      { id: 'lead-1', propiedad: null },
+      { variante: 'lista', anotado: 'q' }
+    );
+    // Ni «Elegir» ni cuadro de texto: el desplegable, con las propiedades.
+    expect(w.find('[data-test="editar"]').exists()).toBe(false);
+    expect(w.findAll('[data-test="lista"] option').map(o => o.text())).toEqual([
+      'Sin propiedad',
+      'BAR-586 · Dúplex en Barranco',
+      'Oficina en San Borja',
+    ]);
+    // Lo que habia escrito a mano se ensena, para elegir cual es.
+    expect(w.find('[data-test="anotado"]').text()).toBe(
+      'Anotado: «q». Elige de la lista cuál es.'
+    );
+
+    await w.find('[data-test="lista"]').setValue('madhouse/p1');
+    await flushPromises();
+    const guardado = llamadas.find(l => l.init.method === 'PUT');
+    expect(JSON.parse(guardado.init.body)).toEqual({
+      accountId: 1,
+      site: 'madhouse',
+      propertyId: 'p1',
+    });
+    expect(w.find('[data-test="lista"]').element.value).toBe('madhouse/p1');
+    expect(w.find('[data-test="anotado"]').exists()).toBe(false);
+  });
+
+  it('en la lista, si la API lo rechaza vuelve a lo que había', async () => {
+    api({ falla: 'Esa propiedad no es de tus webs' });
+    const w = await montar(
+      { id: 'lead-1', propiedad: { site: 'madhouse', id: 'p1' } },
+      { variante: 'lista' }
+    );
+    await w.find('[data-test="lista"]').setValue('madhouse/p2');
+    await flushPromises();
+    expect(alerta).toHaveBeenCalledWith('Esa propiedad no es de tus webs');
+    expect(w.find('[data-test="lista"]').element.value).toBe('madhouse/p1');
+  });
+
+  it('en la lista, enlazada a una que ya no está publicada, la enseña elegida', async () => {
+    api();
+    const w = await montar(
+      { id: 'lead-1', propiedad: { site: 'madhouse', id: 'ya-no' } },
+      { variante: 'lista' }
+    );
+    const lista = w.find('[data-test="lista"]');
+    expect(lista.element.value).toBe('madhouse/ya-no');
+    expect(lista.find('option:checked').text()).toBe(
+      'Una que ya no está en la web'
+    );
   });
 
   it('también se puede quitar', async () => {

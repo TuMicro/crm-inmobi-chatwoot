@@ -449,6 +449,51 @@ describe('AgendaPage', () => {
     expect(empujar).not.toHaveBeenCalled();
   });
 
+  it('un evento de su calendario principal lo dice, y no habla del calendario de las visitas', async () => {
+    api();
+    respuesta.calendario = { ...CONECTADO, todo: true, ofreceTodo: true };
+    respuesta.otros = [
+      {
+        id: 'kick',
+        titulo: 'Kick Off Migración Infra',
+        en: '2026-12-16T16:00:00.000Z',
+        hasta: '2026-12-16T16:45:00.000Z',
+        dia: null,
+        hastaDia: null,
+        lugar: null,
+        enlace: 'https://www.google.com/calendar/event?eid=k',
+        origen: 'principal',
+      },
+    ];
+    const w = await montar();
+    // Ya lo tiene activado: no se le ofrece otra vez.
+    expect(w.find('[data-test="ver-todo"]').exists()).toBe(false);
+    expect(
+      w.find('[data-test="leyenda-google"]').attributes('title')
+    ).toContain('calendario principal');
+    await dia(w, '2026-12-16').find('[data-test="evento"]').trigger('click');
+    const origen = w.find('[data-test="origen"]').text();
+    expect(origen).toContain('Tu calendario principal de Google');
+    expect(origen).toContain('ana@gmail.com');
+    expect(origen).not.toContain('Visitas · MadHouse');
+  });
+
+  it('conectado sin su calendario principal: ofrece verlo, donde la instalación lo permite', async () => {
+    api();
+    respuesta.calendario = { ...CONECTADO, todo: false, ofreceTodo: true };
+    const w = await montar();
+    await w.find('[data-test="ver-todo"]').trigger('click');
+    expect(empujar).toHaveBeenCalledWith({
+      name: 'turuta_calendario',
+      params: { accountId: 1 },
+    });
+
+    // Donde no se ofrece (o con una API anterior), no dice nada.
+    respuesta.calendario = CONECTADO;
+    const otro = await montar();
+    expect(otro.find('[data-test="ver-todo"]').exists()).toBe(false);
+  });
+
   it('si ahora no se pudo leer su calendario, lo avisa y las visitas siguen', async () => {
     api();
     respuesta.calendario = {

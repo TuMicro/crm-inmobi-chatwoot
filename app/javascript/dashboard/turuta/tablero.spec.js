@@ -13,19 +13,24 @@ import {
   desdeDondeEspera,
   distritosDe,
   etapasALaVista,
+  etapasEnOrden,
   etapasParaGuardar,
   etiquetasDe,
   filtroDeColumnaVacio,
   filtrosExtra,
+  filtrosPuestos,
   filtrosVacios,
   hace,
+  hayMasMensajes,
   indiceDePropiedades,
   iniciales,
   loQuePide,
   mensajesParaLaPrevia,
+  moverEtapa,
   nombreDePropiedad,
   opcionesDePropiedad,
   operacionesDe,
+  ordenParaGuardar,
   pasaFiltros,
   quienAtiende,
   resumen,
@@ -358,6 +363,111 @@ describe('qué etapas se ven', () => {
   });
 });
 
+describe('el orden de las etapas, de cada persona', () => {
+  const etapas = [
+    'nuevo',
+    'contactado',
+    'visita',
+    'perdido',
+    'seguimiento',
+  ].map(codigo => ({ codigo }));
+  const codigos = lista => lista.map(e => e.codigo);
+
+  it('sin orden guardado, el del equipo', () => {
+    expect(etapasEnOrden(etapas, undefined)).toBe(etapas);
+    expect(etapasEnOrden(etapas, [])).toBe(etapas);
+    expect(etapasEnOrden(etapas, 'basura')).toBe(etapas);
+    expect(etapasEnOrden(undefined, ['nuevo'])).toEqual([]);
+  });
+
+  it('con el suyo: «Perdido» al final, por ejemplo', () => {
+    const orden = ['nuevo', 'contactado', 'visita', 'seguimiento', 'perdido'];
+    expect(codigos(etapasEnOrden(etapas, orden))).toEqual(orden);
+  });
+
+  it('una etapa creada después va detrás de la que la precede en el equipo', () => {
+    // Guardo el orden cuando no existian ni «contactado» ni «seguimiento».
+    const orden = ['perdido', 'visita', 'nuevo'];
+    expect(codigos(etapasEnOrden(etapas, orden))).toEqual([
+      'perdido',
+      'seguimiento',
+      'visita',
+      'nuevo',
+      'contactado',
+    ]);
+  });
+
+  it('ignora los códigos que ya no existen y los repetidos', () => {
+    const orden = ['perdido', 'borrada', 'perdido', 'nuevo'];
+    expect(codigos(etapasEnOrden(etapas, orden))[0]).toBe('perdido');
+    expect(etapasEnOrden(etapas, orden)).toHaveLength(etapas.length);
+  });
+
+  it('si queda como el del equipo no se guarda nada', () => {
+    expect(ordenParaGuardar(etapas, codigos(etapas))).toBeNull();
+    expect(
+      ordenParaGuardar(etapas, [
+        'contactado',
+        'nuevo',
+        'inventada',
+        'visita',
+        'perdido',
+        'seguimiento',
+      ])
+    ).toEqual(['contactado', 'nuevo', 'visita', 'perdido', 'seguimiento']);
+  });
+
+  it('con el teclado se corre un puesto; en el borde no se mueve', () => {
+    const c = ['a', 'b', 'c'];
+    expect(moverEtapa(c, 'a', 1)).toEqual(['b', 'a', 'c']);
+    expect(moverEtapa(c, 'c', -1)).toEqual(['a', 'c', 'b']);
+    expect(moverEtapa(c, 'a', -1)).toBe(c);
+    expect(moverEtapa(c, 'c', 1)).toBe(c);
+    expect(moverEtapa(c, 'no', 1)).toBe(c);
+  });
+});
+
+describe('los filtros puestos, a la vista', () => {
+  it('sin filtros no hay nada que avisar', () => {
+    expect(filtrosPuestos(filtrosVacios())).toEqual([]);
+    expect(filtrosPuestos({ ...filtrosVacios(), texto: '   ' })).toEqual([]);
+  });
+
+  it('dice lo que se busca, la propiedad, quién atiende y cuántos más', () => {
+    const f = {
+      ...filtrosVacios(),
+      texto: ' pa ',
+      propiedad: 'madhouse/p1',
+      atiende: 'ia',
+      etiqueta: 'referido',
+      espera: true,
+    };
+    const puestos = filtrosPuestos(f, { propiedad: 'BAR-586 · Dúplex' });
+    expect(puestos.map(p => p.texto)).toEqual([
+      'Nombre o teléfono: «pa»',
+      'Propiedad: BAR-586 · Dúplex',
+      'Atiende la IA',
+      '2 filtros más',
+    ]);
+    // Cada uno dice que campos devolver a su valor para quitarlo.
+    expect(puestos[0].campos).toEqual(['texto']);
+    expect(puestos[3].campos).toContain('espera');
+    expect(puestos[3].campos).toContain('valor');
+  });
+
+  it('«sin propiedad» y un solo filtro de más', () => {
+    const f = {
+      ...filtrosVacios(),
+      propiedad: SIN_PROPIEDAD,
+      distrito: 'Surco',
+    };
+    expect(filtrosPuestos(f).map(p => p.texto)).toEqual([
+      'Sin propiedad',
+      '1 filtro más',
+    ]);
+  });
+});
+
 describe('cómo se escribe cada dato', () => {
   it('hace cuánto fue', () => {
     const ahora = 1_000_000 * 1000;
@@ -463,6 +573,20 @@ describe('la vista previa del chat', () => {
   it('solo los últimos', () => {
     expect(mensajesParaLaPrevia(payload, 2).map(x => x.id)).toEqual([6, 7]);
     expect(mensajesParaLaPrevia(undefined)).toEqual([]);
+  });
+
+  it('sabe si el chat tiene más mensajes de los que pinta', () => {
+    // Seis mensajes y un aviso de actividad: caben los seis.
+    expect(hayMasMensajes(payload)).toBe(false);
+    // Recortando a dos, quedan fuera.
+    expect(hayMasMensajes(payload, 2)).toBe(true);
+    // Chatwoot manda de veinte en veinte: una pagina llena es que hay mas.
+    const pagina = Array.from({ length: 20 }, (_, i) => ({
+      id: i,
+      message_type: 2,
+    }));
+    expect(hayMasMensajes(pagina)).toBe(true);
+    expect(hayMasMensajes(undefined)).toBe(false);
   });
 
   it('marca desde dónde está sin responder: una nota privada no es una respuesta', () => {

@@ -29,6 +29,7 @@ import TableroPrevia from './TableroPrevia.vue';
 import TableroMover from './TableroMover.vue';
 import {
   CLAVE_ETAPAS,
+  CLAVE_ORDEN,
   SIN_ASESOR,
   SIN_PROPIEDAD,
   TARJETAS_POR_COLUMNA,
@@ -40,15 +41,20 @@ import {
   deLaColumna,
   distritosDe,
   etapasALaVista,
+  etapasEnOrden,
   etapasParaGuardar,
   etiquetasDe,
   filtroDeColumnaVacio,
   filtrosExtra,
+  filtrosPuestos,
   filtrosVacios,
   indiceDePropiedades,
   loQuePide,
+  moverEtapa,
+  nombreDePropiedad,
   opcionesDePropiedad,
   operacionesDe,
+  ordenParaGuardar,
   pasaFiltros,
   resumen,
 } from './tablero';
@@ -83,6 +89,7 @@ const verEtapas = ref(false);
 const abierto = ref(null); // el id del lead de la vista previa
 const moviendo = ref(null); // el id del lead cuyo cambio se esta guardando
 const sobre = ref(null); // la columna sobre la que se arrastra
+const arrastrando = ref(false); // hay una tarjeta en el aire
 const mover = ref(null);
 const dialogoAbierto = ref(false); // el que pide la visita o el motivo
 
@@ -94,6 +101,19 @@ const zona = computed(() => datos.value?.zonaHoraria || '');
 
 const aLaVista = computed(() =>
   etapasALaVista(etapas.value, ajustes.value?.[CLAVE_ETAPAS])
+);
+// Las etapas en el orden de quien mira (21/12): cada persona pone las
+// columnas como quiere, igual que elige cuales ve. Sin orden propio, el del
+// equipo.
+const ordenadas = computed(() =>
+  etapasEnOrden(etapas.value, ajustes.value?.[CLAVE_ORDEN])
+);
+const conOrdenPropio = computed(
+  () =>
+    ordenParaGuardar(
+      etapas.value,
+      ordenadas.value.map(e => e.codigo)
+    ) !== null
 );
 
 const definiciones = computed(() => {
@@ -109,6 +129,10 @@ const visibles = computed(() =>
   )
 );
 const totales = computed(() => resumen(visibles.value, ahora.value));
+// Cuantos habria sin los filtros de arriba, en las etapas que se ven.
+const enEtapasALaVista = computed(
+  () => leads.value.filter(l => aLaVista.value.includes(l.etapa)).length
+);
 
 // Abre o cierra el filtro propio de una columna (el embudo de su cabecera).
 function alternarPanel(codigo) {
@@ -117,7 +141,7 @@ function alternarPanel(codigo) {
 }
 
 const columnas = computed(() =>
-  etapas.value
+  ordenadas.value
     .filter(e => aLaVista.value.includes(e.codigo))
     .map(e => {
       const fc = deColumna[e.codigo] || filtroDeColumnaVacio();
@@ -135,7 +159,9 @@ const columnas = computed(() =>
         pintadas: col.suyos.slice(0, tope),
         faltan: Math.max(0, col.suyos.length - tope),
         vacia: !col.suyos.length,
-        hayEnLaEtapa: col.base.length > 0,
+        // Hay leads en la etapa y algun filtro (los de arriba o el suyo) los
+        // esconde: se dice, para que no parezca vacia.
+        hayEnLaEtapa: leads.value.some(l => l.etapa === e.codigo),
         filtrada: col.filtrando || fc.orden !== 'recientes',
       };
     })
@@ -158,6 +184,18 @@ const conFiltroDeAsesor = computed(
     quienes.value.asesores.length > 0
 );
 const extra = computed(() => filtrosExtra(filtros));
+// Los filtros de arriba que estan puestos, a la vista y con su aspa.
+const puestos = computed(() =>
+  filtrosPuestos(filtros, {
+    propiedad: nombreDePropiedad(indice.value.get(filtros.propiedad)),
+  })
+);
+function quitarFiltro(puesto) {
+  const vacios = filtrosVacios();
+  puesto.campos.forEach(c => {
+    filtros[c] = vacios[c];
+  });
+}
 
 const elAbierto = computed(
   () => leads.value.find(l => l.id === abierto.value) || null
@@ -211,7 +249,13 @@ watch(config, (cfg, antes) => {
 
 // No se refresca a media jugada: ni arrastrando ni con el dialogo abierto.
 useEnVivo(() => {
-  if (moviendo.value || sobre.value || dialogoAbierto.value) return;
+  if (
+    moviendo.value ||
+    sobre.value ||
+    arrastrando.value ||
+    dialogoAbierto.value
+  )
+    return;
   cargar({ callado: true });
 });
 
@@ -231,6 +275,28 @@ async function alternarEtapa(codigo, visible) {
   if (visible && !etapas.value.find(e => e.codigo === codigo)?.cargada)
     cargar({ callado: true });
 }
+
+// El orden de las columnas, de cada persona. Se guarda como la lista de
+// codigos; si queda igual que el del equipo, no se guarda nada.
+function guardarOrden(codigos) {
+  return store.dispatch('updateUISettings', {
+    uiSettings: {
+      ...(store.getters.getUISettings || {}),
+      [CLAVE_ORDEN]: ordenParaGuardar(etapas.value, codigos),
+    },
+  });
+}
+const alReordenar = lista => guardarOrden(lista.map(e => e.codigo));
+// Con el teclado, sobre el agarre de una etapa: flecha izquierda o derecha.
+const correrEtapa = (codigo, paso) =>
+  guardarOrden(
+    moverEtapa(
+      ordenadas.value.map(e => e.codigo),
+      codigo,
+      paso
+    )
+  );
+const ordenDelEquipo = () => guardarOrden(etapas.value.map(e => e.codigo));
 
 // ------------------------------------------------------------------- mover
 
@@ -284,6 +350,7 @@ function alSoltar(codigo, evento) {
 // o el dedo al soltar y, si es otra, se mueve igual.
 function alTerminar(evento) {
   sobre.value = null;
+  arrastrando.value = false;
   // Si cambio de lista, ya lo llevo alSoltar.
   if (!evento || evento.to !== evento.from) return;
   const original = evento.originalEvent;
@@ -297,6 +364,19 @@ function alTerminar(evento) {
   const id = evento.item?.getAttribute?.('data-lead');
   const lead = leads.value.find(l => l.id === id);
   if (codigo && lead && codigo !== lead.etapa) moverA(lead, codigo);
+}
+
+// Al levantar una tarjeta no se selecciona texto (21/12): con el arrastre
+// propio de SortableJS el navegador seguia marcando el texto de las tarjetas
+// por las que pasaba el raton. Las tarjetas no dejan empezar una seleccion
+// (tablero.css) y, mientras dura el arrastre, tampoco el resto del tablero.
+function alEmpezar() {
+  arrastrando.value = true;
+  try {
+    window.getSelection?.()?.removeAllRanges?.();
+  } catch {
+    // Sin seleccion que quitar.
+  }
 }
 
 // Para marcar la columna sobre la que se va a soltar.
@@ -363,6 +443,18 @@ const ARRASTRE = {
   ghostClass: 'turuta-ta-fantasma',
 };
 
+// El orden de las etapas se cambia arrastrando su agarre, no la ficha entera:
+// asi un clic sobre el nombre sigue encendiendo o apagando la etapa.
+const ARRASTRE_DE_ETAPAS = {
+  handle: '.turuta-agarre',
+  forceFallback: true,
+  fallbackTolerance: 4,
+  delay: 150,
+  delayOnTouchOnly: true,
+  animation: 120,
+  ghostClass: 'turuta-ta-fantasma',
+};
+
 const CAMPO =
   'reset-base h-8 px-2.5 text-xs rounded-lg outline outline-1 -outline-offset-1 outline-n-weak bg-n-alpha-black2 text-n-slate-12 placeholder:text-n-slate-10 focus:outline-n-brand min-w-0';
 const SELECTOR = 'h-8 !mb-0 !py-0 text-xs !w-auto max-w-[13rem] min-w-0';
@@ -375,6 +467,7 @@ const BOTON =
   <!-- [turuta] Textos en español a propósito: la página es nuestra y no pasa por el i18n de Chatwoot -->
   <div
     class="flex flex-col w-full h-full min-w-0 min-h-0 bg-n-surface-1"
+    :class="{ arrastrando }"
     data-turuta="tablero"
   >
     <!-- La barra: titulo, buscador, propiedad, quien atiende y los botones -->
@@ -392,7 +485,7 @@ const BOTON =
         type="search"
         placeholder="Buscar nombre o teléfono"
         aria-label="Buscar por nombre o teléfono"
-        :class="CAMPO"
+        :class="[CAMPO, { 'turuta-buscando': filtros.texto.trim() }]"
         class="w-52"
         data-test="buscar"
       />
@@ -518,6 +611,46 @@ const BOTON =
       </span>
     </div>
 
+    <!-- Lo que se esta filtrando, bien a la vista: un nombre escrito en el
+         buscador se olvida y el tablero parece vacio -->
+    <div
+      v-if="puestos.length"
+      class="flex flex-wrap items-center gap-2 px-4 py-2 text-xs border-b border-n-weak turuta-filtrando"
+      role="status"
+      data-test="filtrando"
+    >
+      <Icon icon="i-lucide-funnel" class="size-3.5 shrink-0" />
+      <b class="font-semibold">Estás filtrando:</b>
+      <span
+        v-for="p in puestos"
+        :key="p.clave"
+        class="inline-flex items-center max-w-full gap-1 py-0.5 rounded-full ltr:pl-2.5 ltr:pr-1 rtl:pr-2.5 rtl:pl-1 bg-n-solid-1 outline outline-1 -outline-offset-1 outline-n-brand text-n-slate-12"
+        :data-test="`puesto-${p.clave}`"
+      >
+        <span class="truncate">{{ p.texto }}</span>
+        <button
+          type="button"
+          class="grid rounded-full size-5 place-items-center shrink-0 hover:bg-n-alpha-2 text-n-slate-11"
+          :aria-label="`Quitar el filtro: ${p.texto}`"
+          title="Quitar este filtro"
+          @click="quitarFiltro(p)"
+        >
+          <Icon icon="i-lucide-x" class="size-3" />
+        </button>
+      </span>
+      <button
+        type="button"
+        class="font-semibold hover:underline"
+        data-test="quitar-todos"
+        @click="limpiarFiltros"
+      >
+        Quitar todos
+      </button>
+      <span class="ltr:ml-auto rtl:mr-auto">
+        Ves {{ totales.total }} de {{ enEtapasALaVista }}
+      </span>
+    </div>
+
     <!-- Mas filtros -->
     <div
       v-if="verFiltros"
@@ -616,20 +749,59 @@ const BOTON =
       class="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-n-weak bg-n-surface-1"
       data-test="fila-etapas"
     >
-      <label
-        v-for="e in etapas"
-        :key="e.codigo"
-        class="inline-flex items-center gap-1.5 h-8 px-2.5 mb-0 text-xs rounded-full cursor-pointer outline outline-1 -outline-offset-1 outline-n-weak bg-n-solid-1 text-n-slate-12"
+      <Draggable
+        :model-value="ordenadas"
+        item-key="codigo"
+        v-bind="ARRASTRE_DE_ETAPAS"
+        class="flex flex-wrap items-center gap-2"
+        data-test="orden-de-etapas"
+        @update:model-value="alReordenar"
       >
-        <input
-          type="checkbox"
-          class="m-0"
-          :checked="aLaVista.includes(e.codigo)"
-          :data-test="`ver-${e.codigo}`"
-          @change="alternarEtapa(e.codigo, $event.target.checked)"
-        />
-        {{ e.nombre }}
-      </label>
+        <template #item="{ element: e }">
+          <span
+            class="inline-flex items-center h-8 text-xs rounded-full outline outline-1 -outline-offset-1 outline-n-weak bg-n-solid-1 text-n-slate-12"
+            :data-etapa-ficha="e.codigo"
+          >
+            <button
+              type="button"
+              class="grid h-8 rounded-l-full turuta-agarre w-7 place-items-center shrink-0 text-n-slate-10 hover:text-n-slate-12"
+              :aria-label="`Cambiar de sitio la etapa ${e.nombre}: flecha izquierda o derecha`"
+              title="Arrastra para cambiar el orden"
+              :data-test="`agarre-${e.codigo}`"
+              @keydown.left.prevent="correrEtapa(e.codigo, -1)"
+              @keydown.right.prevent="correrEtapa(e.codigo, 1)"
+            >
+              <Icon icon="i-lucide-grip-vertical" class="size-3.5" />
+            </button>
+            <label
+              class="inline-flex items-center gap-1.5 h-8 mb-0 text-xs cursor-pointer ltr:pr-2.5 rtl:pl-2.5"
+            >
+              <input
+                type="checkbox"
+                class="m-0"
+                :checked="aLaVista.includes(e.codigo)"
+                :data-test="`ver-${e.codigo}`"
+                @change="alternarEtapa(e.codigo, $event.target.checked)"
+              />
+              {{ e.nombre }}
+            </label>
+          </span>
+        </template>
+      </Draggable>
+      <span class="text-xs text-n-slate-10">
+        Marca las que quieres ver y arrastra
+        <Icon icon="i-lucide-grip-vertical" class="inline size-3" />
+        para ordenarlas. Solo cambia para ti.
+      </span>
+      <button
+        v-if="conOrdenPropio"
+        type="button"
+        class="text-xs text-n-blue-11 hover:underline"
+        data-test="orden-del-equipo"
+        @click="ordenDelEquipo"
+      >
+        Volver al orden del equipo
+      </button>
     </div>
 
     <p v-if="error" class="px-4 py-3 mb-0 text-sm text-n-ruby-11" role="alert">
@@ -740,6 +912,7 @@ const BOTON =
             class="turuta-col-lista"
             :data-etapa="col.codigo"
             :move="alArrastrarSobre"
+            @start="alEmpezar"
             @change="alSoltar(col.codigo, $event)"
             @end="alTerminar"
           >
@@ -797,7 +970,7 @@ const BOTON =
         class="absolute inset-y-0 z-10 ltr:right-0 rtl:left-0 w-[min(21rem,92%)]"
         :lead="elAbierto"
         :propiedad="propiedadDe(elAbierto) || null"
-        :etapas="etapas"
+        :etapas="ordenadas"
         :definiciones="definiciones"
         :zona="zona"
         :ocupada="!!moviendo"

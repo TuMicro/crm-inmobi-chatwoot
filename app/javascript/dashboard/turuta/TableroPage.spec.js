@@ -4,7 +4,7 @@ import { h, ref } from 'vue';
 import { emitter } from 'shared/helpers/mitt';
 import TableroPage from './TableroPage.vue';
 import { EVENTO_EN_VIVO } from './enVivo';
-import { CLAVE_ETAPAS } from './tablero';
+import { CLAVE_ETAPAS, CLAVE_ORDEN } from './tablero';
 
 // [turuta] El tablero de leads (15/12, MadHouse). Se simula nuestra API (lo
 // que manda ya viene recortado a lo que ve quien mira: eso se prueba alli) y
@@ -56,7 +56,7 @@ vi.mock('vuedraggable', () => ({
   default: {
     name: 'Draggable',
     props: { modelValue: { type: Array, default: () => [] }, itemKey: String },
-    emits: ['change', 'end'],
+    emits: ['change', 'end', 'start', 'update:modelValue'],
     render() {
       return h('div', { class: 'lista-falsa' }, [
         ...this.modelValue.map(e => this.$slots.item({ element: e })),
@@ -627,6 +627,175 @@ describe('TableroPage', () => {
       'Para ver el tablero hay que entrar al CRM con tu usuario'
     );
     expect(w.find('[data-test="columnas"]').exists()).toBe(false);
+  });
+
+  it('con un filtro de arriba puesto lo dice bien a la vista, y se quita con su aspa', async () => {
+    api();
+    const w = await montar();
+    expect(w.find('[data-test="filtrando"]').exists()).toBe(false);
+    expect(w.find('[data-test="buscar"]').classes()).not.toContain(
+      'turuta-buscando'
+    );
+
+    await w.find('[data-test="buscar"]').setValue('roberto');
+    const aviso = w.find('[data-test="filtrando"]');
+    expect(aviso.text()).toContain('Estás filtrando:');
+    expect(aviso.find('[data-test="puesto-texto"]').text()).toContain(
+      'Nombre o teléfono: «roberto»'
+    );
+    expect(aviso.text()).toContain('Ves 1 de 3');
+    // El buscador queda resaltado.
+    expect(w.find('[data-test="buscar"]').classes()).toContain(
+      'turuta-buscando'
+    );
+    // Una etapa que tiene leads y el filtro esconde no dice «Sin leads».
+    expect(
+      columna(w, 'visita_agendada').find('[data-test="vacia"]').text()
+    ).toBe('Ninguno con ese filtro');
+    expect(columna(w, 'separacion').find('[data-test="vacia"]').text()).toBe(
+      'Sin leads'
+    );
+
+    await aviso.find('[data-test="puesto-texto"] button').trigger('click');
+    expect(w.find('[data-test="filtrando"]').exists()).toBe(false);
+    expect(w.find('[data-test="buscar"]').element.value).toBe('');
+    expect(nombresEn(w, 'nuevo')).toEqual(['a', 'b']);
+  });
+
+  it('«Quitar todos» deja el tablero sin filtros', async () => {
+    api();
+    const w = await montar();
+    await w.find('[data-test="propiedad"]').setValue('madhouse/p2');
+    await w.find('[data-test="atiende-asesor"]').trigger('click');
+    const textos = w
+      .findAll('[data-test="filtrando"] [data-test^="puesto-"]')
+      .map(p => p.text());
+    expect(textos).toEqual([
+      'Propiedad: SBO-231 · Oficina en San Borja',
+      'Atiende un asesor',
+    ]);
+    await w.find('[data-test="quitar-todos"]').trigger('click');
+    expect(w.find('[data-test="filtrando"]').exists()).toBe(false);
+    expect(nombresEn(w, 'nuevo')).toEqual(['a', 'b']);
+  });
+
+  it('las columnas salen en el orden que guardó la persona', async () => {
+    api();
+    ajustes.value = {
+      [CLAVE_ORDEN]: ['separacion', 'nuevo', 'visita_agendada'],
+    };
+    const w = await montar();
+    expect(
+      w.findAll('[data-columna]').map(c => c.attributes('data-columna'))
+    ).toEqual(['separacion', 'nuevo', 'visita_agendada']);
+  });
+
+  it('en «Etapas» se reordenan arrastrando, y se guarda para esa persona', async () => {
+    api();
+    const w = await montar();
+    despachar.mockImplementation(async (accion, datos) => {
+      if (accion === 'updateUISettings') ajustes.value = datos.uiSettings;
+    });
+    await w.find('[data-test="etapas"]').trigger('click');
+    expect(w.find('[data-test="orden-del-equipo"]').exists()).toBe(false);
+    const fila = w.find('[data-test="fila-etapas"]');
+    const fichas = () =>
+      fila
+        .findAll('[data-etapa-ficha]')
+        .map(f => f.attributes('data-etapa-ficha'));
+    expect(fichas()).toEqual(ETAPAS.map(e => e.codigo));
+
+    // «Perdido» delante de «Cierre», y «Nuevo» al final de las que se ven.
+    const nuevo = [
+      'visita_agendada',
+      'separacion',
+      'nuevo',
+      'perdido',
+      'cierre',
+    ];
+    await fila.findComponent({ name: 'Draggable' }).vm.$emit(
+      'update:modelValue',
+      nuevo.map(c => ETAPAS.find(e => e.codigo === c))
+    );
+    await flushPromises();
+    expect(despachar).toHaveBeenCalledWith('updateUISettings', {
+      uiSettings: { [CLAVE_ORDEN]: nuevo },
+    });
+    expect(fichas()).toEqual(nuevo);
+    expect(
+      w.findAll('[data-columna]').map(c => c.attributes('data-columna'))
+    ).toEqual(['visita_agendada', 'separacion', 'nuevo']);
+
+    // Con el teclado, desde el agarre: «Nuevo» un puesto a la izquierda.
+    await w.find('[data-test="agarre-nuevo"]').trigger('keydown.left');
+    await flushPromises();
+    expect(fichas().slice(0, 3)).toEqual([
+      'visita_agendada',
+      'nuevo',
+      'separacion',
+    ]);
+
+    // Y se vuelve al del equipo: no queda nada guardado.
+    await w.find('[data-test="orden-del-equipo"]').trigger('click');
+    await flushPromises();
+    expect(ajustes.value[CLAVE_ORDEN]).toBeNull();
+    expect(fichas()).toEqual(ETAPAS.map(e => e.codigo));
+    expect(w.find('[data-test="orden-del-equipo"]').exists()).toBe(false);
+  });
+
+  it('con una tarjeta en el aire el tablero no deja seleccionar texto', async () => {
+    api();
+    const w = await montar();
+    const quitar = vi.fn();
+    vi.stubGlobal('getSelection', () => ({ removeAllRanges: quitar }));
+    const raiz = w.find('[data-turuta="tablero"]');
+    const lista = columna(w, 'nuevo').findComponent({ name: 'Draggable' });
+    expect(raiz.classes()).not.toContain('arrastrando');
+    await lista.vm.$emit('start', {});
+    expect(raiz.classes()).toContain('arrastrando');
+    // Lo que hubiera marcado se desmarca al levantar la tarjeta.
+    expect(quitar).toHaveBeenCalled();
+    await lista.vm.$emit('end', {});
+    expect(raiz.classes()).not.toContain('arrastrando');
+  });
+
+  it('el pie de la vista previa dice cuántos mensajes enseña', async () => {
+    api();
+    mensajesDe.mockResolvedValue({
+      data: {
+        payload: [
+          { id: 1, message_type: 0, content: 'Hola' },
+          {
+            id: 2,
+            message_type: 1,
+            content: 'Buenas',
+            sender: { name: 'Ana' },
+          },
+        ],
+      },
+    });
+    const w = await montar();
+    await w.find('[data-lead="b"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-test="pie-de-mensajes"]').text()).toBe(
+      'Sus 2 mensajes: el chat entero.'
+    );
+
+    // Un chat largo: Chatwoot manda veinte y la vista previa pinta quince.
+    mensajesDe.mockResolvedValue({
+      data: {
+        payload: Array.from({ length: 20 }, (_, i) => ({
+          id: i + 1,
+          message_type: 0,
+          content: `m${i}`,
+        })),
+      },
+    });
+    await w.find('[data-lead="a"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-test="pie-de-mensajes"]').text()).toBe(
+      'Los 15 mensajes más recientes. Los anteriores, en el chat.'
+    );
   });
 
   it('se actualiza solo cuando Chatwoot avisa de un mensaje o de un cambio', async () => {

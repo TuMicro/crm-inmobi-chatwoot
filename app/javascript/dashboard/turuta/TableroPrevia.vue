@@ -14,6 +14,7 @@ import {
   colorDeAvatar,
   cuandoEsLaVisita,
   desdeDondeEspera,
+  hayMasMensajes,
   iniciales,
   mensajesParaLaPrevia,
   nombreDePropiedad,
@@ -34,6 +35,8 @@ const props = defineProps({
 const emit = defineEmits(['cerrar', 'chat', 'mover']);
 
 const mensajes = ref([]);
+// Si el chat tiene mas mensajes que los que se pintan aqui.
+const hayMas = ref(false);
 const cargando = ref(false);
 const error = ref('');
 const lista = ref(null);
@@ -75,12 +78,14 @@ async function cargar() {
     // Si mientras tanto se eligio otro lead, esta respuesta ya no vale.
     if (este !== pedido) return;
     mensajes.value = mensajesParaLaPrevia(r?.data?.payload);
+    hayMas.value = hayMasMensajes(r?.data?.payload);
     requestAnimationFrame(() => {
       if (lista.value) lista.value.scrollTop = lista.value.scrollHeight;
     });
   } catch {
     if (este !== pedido) return;
     mensajes.value = [];
+    hayMas.value = false;
     error.value = 'No se pudieron leer los mensajes de este chat.';
   } finally {
     if (este === pedido) cargando.value = false;
@@ -108,6 +113,17 @@ const firma = m => {
   if (m.de === 'asesor') return m.quien || 'Asesor';
   return '';
 };
+
+// El pie dice cuantos mensajes son (21/12: «Últimos mensajes» dejaba la duda
+// de si eran cinco o todos). La vista previa pinta los 15 mas recientes, sin
+// los avisos de actividad; el chat entero esta en «Abrir chat».
+const pie = computed(() => {
+  const n = mensajes.value.length;
+  if (!n) return '';
+  if (hayMas.value)
+    return `Los ${n} mensajes más recientes. Los anteriores, en el chat.`;
+  return n === 1 ? 'Su único mensaje.' : `Sus ${n} mensajes: el chat entero.`;
+});
 
 const alMover = e => {
   const codigo = e.target.value;
@@ -246,7 +262,9 @@ const alMover = e => {
     </div>
 
     <footer class="flex items-center gap-2 px-3 py-2.5 border-t border-n-weak">
-      <span class="text-xs text-n-slate-10">Últimos mensajes</span>
+      <span class="text-xs text-n-slate-10" data-test="pie-de-mensajes">
+        {{ pie }}
+      </span>
       <button
         type="button"
         class="h-8 px-3 text-xs font-semibold text-white rounded-md bg-n-brand hover:brightness-110 whitespace-nowrap ltr:ml-auto rtl:mr-auto"

@@ -96,10 +96,84 @@ describe('CalendarioPage', () => {
       accountId: 1,
       userId: 7,
       userName: 'Ana',
+      todo: false,
     });
     expect(assign).toHaveBeenCalledWith(
       'https://accounts.google.com/o/oauth2/v2/auth?x=1'
     );
+    // Donde la instalacion no lo ofrece, ni la casilla ni la tarjeta.
+    expect(w.find('[data-test="casilla-todo"]').exists()).toBe(false);
+    expect(w.find('[data-turuta="calendario-todo"]').exists()).toBe(false);
+  });
+
+  it('al conectar se puede pedir, con una casilla sin marcar de entrada, ver también el calendario principal', async () => {
+    const llamada = api({ ...BASE, ofreceTodo: true });
+    vi.stubGlobal('location', { ...window.location, assign: vi.fn() });
+    const w = await montar();
+    const casilla = w.find('[data-test="casilla-todo"]');
+    expect(casilla.element.checked).toBe(false);
+    expect(w.text()).toContain('Google te pedirá un permiso más');
+    await casilla.setValue(true);
+    await w.find('[data-test="conectar"]').trigger('click');
+    await flushPromises();
+    expect(JSON.parse(llamada.mock.calls.at(-1)[1].body).todo).toBe(true);
+  });
+
+  it('ya conectado: ofrece activarlo, y eso es otra vuelta por Google', async () => {
+    const llamada = api({
+      ...BASE,
+      conectado: true,
+      correo: 'ana@gmail.com',
+      ofreceTodo: true,
+      todo: false,
+    });
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const w = await montar();
+    const tarjeta = w.find('[data-turuta="calendario-todo"]');
+    expect(tarjeta.text()).toContain('Tus otros eventos en la Agenda');
+    expect(tarjeta.text()).toContain('solo de lectura');
+    await tarjeta.find('[data-test="activar-todo"]').trigger('click');
+    await flushPromises();
+    const [url, init] = llamada.mock.calls.at(-1);
+    expect(url).toBe('https://api.crm.x/dashboard-app/calendar/connect');
+    expect(JSON.parse(init.body).todo).toBe(true);
+    expect(assign).toHaveBeenCalled();
+  });
+
+  it('con él activado lo dice y deja de verlos con un clic', async () => {
+    const llamada = api({
+      ...BASE,
+      conectado: true,
+      correo: 'ana@gmail.com',
+      ofreceTodo: true,
+      todo: true,
+    });
+    const w = await montar();
+    const tarjeta = w.find('[data-turuta="calendario-todo"]');
+    expect(tarjeta.text()).toContain('calendario principal');
+    expect(tarjeta.find('[data-test="activar-todo"]').exists()).toBe(false);
+    await tarjeta.find('[data-test="dejar-todo"]').trigger('click');
+    await flushPromises();
+    const borrado = llamada.mock.calls.find(c => c[1]?.method === 'DELETE');
+    expect(borrado[0]).toBe(
+      'https://api.crm.x/dashboard-app/calendar/todo?accountId=1&userId=7'
+    );
+    expect(alerta).toHaveBeenCalledWith(
+      'Listo: la Agenda ya no enseña tu calendario principal.'
+    );
+  });
+
+  it('quien lo tenía activado lo sigue viendo aunque la instalación deje de ofrecerlo', async () => {
+    api({
+      ...BASE,
+      conectado: true,
+      correo: 'ana@gmail.com',
+      ofreceTodo: false,
+      todo: true,
+    });
+    const w = await montar();
+    expect(w.find('[data-test="dejar-todo"]').exists()).toBe(true);
   });
 
   it('conectado: dice con que cuenta y en que calendario', async () => {

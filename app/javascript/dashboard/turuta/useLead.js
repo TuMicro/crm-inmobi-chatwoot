@@ -28,6 +28,19 @@ const state = reactive({
 
 let avisoTimer = null;
 let pedidas = false; // ya se pidieron las dashboard apps al store
+// La ultima forma de volver a pedir el lead (la de quien monto la ficha).
+let recargaDeLaFicha = null;
+
+/**
+ * El lead de la conversacion abierta, para quien solo lo lee (la propiedad
+ * de interes en «Atributos de contacto», 21/12). No pide nada ni vigila
+ * nada: eso lo hace la ficha (LeadHeader), que es quien llama a useLead.
+ */
+export const leadActual = () => state;
+
+/** Vuelve a pedir el lead de la conversacion abierta, si la ficha esta montada. */
+export const recargarLead = () =>
+  recargaDeLaFicha ? recargaDeLaFicha() : Promise.resolve();
 
 // La visita recien agendada se sube a Google Calendar por detras: mientras la
 // ficha diga "Poniendola en el Google Calendar", se vuelve a pedir el lead
@@ -118,6 +131,8 @@ export function useLead(conversationId, contact) {
       if (state.conversationId === id) state.loading = false;
     }
   }
+
+  recargaDeLaFicha = () => load();
 
   function actor() {
     const user = currentUser.value || {};

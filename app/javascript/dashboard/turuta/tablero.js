@@ -12,6 +12,8 @@ export const SIN_PROPIEDAD = '-';
 export const SIN_ASESOR = 'sin';
 /** Donde guarda cada persona que etapas quiere ver (ui_settings de Chatwoot). */
 export const CLAVE_ETAPAS = 'turuta_tablero_etapas';
+/** Donde guarda cada persona en que orden quiere las columnas (ui_settings). */
+export const CLAVE_ORDEN = 'turuta_tablero_orden';
 /** Tarjetas que se pintan de entrada en cada columna; el resto, con "Ver mas". */
 export const TARJETAS_POR_COLUMNA = 40;
 
@@ -303,6 +305,95 @@ export function etapasParaGuardar(etapas, aLaVista) {
   return salida;
 }
 
+/**
+ * Las etapas en el orden de la persona (21/12). `orden` son los codigos tal
+ * como los dejo ella; sin orden guardado, el del equipo. Una etapa que no
+ * esta en lo guardado (la crearon despues) va detras de la que la precede en
+ * el orden del equipo, y un codigo que ya no existe se ignora.
+ */
+export function etapasEnOrden(etapas, orden) {
+  const todas = etapas || [];
+  if (!Array.isArray(orden) || !orden.length) return todas;
+  const porCodigo = new Map(todas.map(e => [e.codigo, e]));
+  const codigos = orden.filter(
+    (c, i) => porCodigo.has(c) && orden.indexOf(c) === i
+  );
+  todas.forEach((e, i) => {
+    if (codigos.includes(e.codigo)) return;
+    const donde = i > 0 ? codigos.indexOf(todas[i - 1].codigo) + 1 : 0;
+    codigos.splice(donde, 0, e.codigo);
+  });
+  return codigos.map(c => porCodigo.get(c));
+}
+
+/** Lo que se guarda al reordenar: los codigos, o null si es el orden del equipo. */
+export function ordenParaGuardar(etapas, codigos) {
+  const delEquipo = (etapas || []).map(e => e.codigo);
+  const suyos = (codigos || []).filter(c => delEquipo.includes(c));
+  return suyos.join('|') === delEquipo.join('|') ? null : suyos;
+}
+
+/** Los codigos con `codigo` un puesto antes (-1) o despues (+1); en el borde, igual. */
+export function moverEtapa(codigos, codigo, paso) {
+  const desde = codigos.indexOf(codigo);
+  const hasta = desde + paso;
+  if (desde < 0 || hasta < 0 || hasta >= codigos.length) return codigos;
+  const salida = [...codigos];
+  salida.splice(desde, 1);
+  salida.splice(hasta, 0, codigo);
+  return salida;
+}
+
+// ----------------------------------------------------------------- avisos
+
+/**
+ * Los filtros de arriba que estan puestos, para decirlo a la vista (21/12:
+ * un nombre escrito en el buscador se olvidaba y el tablero parecia vacio).
+ * `nombres` da el de la propiedad y el del asesor. Cada uno dice como se
+ * quita: los campos de `filtrosVacios` que hay que devolver a su valor.
+ */
+export function filtrosPuestos(f, nombres = {}) {
+  const salida = [];
+  const texto = String(f.texto || '').trim();
+  if (texto)
+    salida.push({
+      clave: 'texto',
+      texto: `Nombre o teléfono: «${texto}»`,
+      campos: ['texto'],
+    });
+  if (f.propiedad)
+    salida.push({
+      clave: 'propiedad',
+      texto:
+        f.propiedad === SIN_PROPIEDAD
+          ? 'Sin propiedad'
+          : `Propiedad: ${nombres.propiedad || 'la elegida'}`,
+      campos: ['propiedad'],
+    });
+  if (f.atiende === 'ia' || f.atiende === 'asesor')
+    salida.push({
+      clave: 'atiende',
+      texto: f.atiende === 'ia' ? 'Atiende la IA' : 'Atiende un asesor',
+      campos: ['atiende'],
+    });
+  const extra = filtrosExtra(f);
+  if (extra)
+    salida.push({
+      clave: 'extra',
+      texto: extra === 1 ? '1 filtro más' : `${extra} filtros más`,
+      campos: [
+        'operacion',
+        'distrito',
+        'etiqueta',
+        'atributo',
+        'valor',
+        'espera',
+        'asesor',
+      ],
+    });
+  return salida;
+}
+
 // ---------------------------------------------------------------- escritura
 
 /** "4 min", "2 h", "3 d": hace cuanto fue (segundos desde 1970). */
@@ -388,13 +479,28 @@ export function loQuePide(etapa) {
 
 const ACTIVIDAD = 2;
 const ENTRANTE = 0;
+/** Cuantos mensajes pinta la vista previa: los mas recientes. */
+export const MENSAJES_EN_LA_PREVIA = 15;
+/** Los que manda Chatwoot de una vez (MessageFinder): si llegan tantos, hay mas. */
+const PAGINA_DE_CHATWOOT = 20;
+
+/**
+ * Si el chat tiene mas mensajes que los que pinta la vista previa: Chatwoot
+ * mando una pagina entera, o hubo que recortar. Para decir «los ultimos N» o
+ * «todos» al pie, y no dejar la duda.
+ */
+export function hayMasMensajes(payload, limite = MENSAJES_EN_LA_PREVIA) {
+  const todos = payload || [];
+  if (todos.length >= PAGINA_DE_CHATWOOT) return true;
+  return todos.filter(m => m && m.message_type !== ACTIVIDAD).length > limite;
+}
 
 /**
  * Los ultimos mensajes de un chat para la vista previa, de lo que devuelve
  * Chatwoot (GET conversations/:id/messages). Sin las actividades ("Fulano
  * asigno el chat a..."); las notas privadas salen marcadas como tales.
  */
-export function mensajesParaLaPrevia(payload, limite = 15) {
+export function mensajesParaLaPrevia(payload, limite = MENSAJES_EN_LA_PREVIA) {
   return (payload || [])
     .filter(m => m && m.message_type !== ACTIVIDAD)
     .slice(-limite)

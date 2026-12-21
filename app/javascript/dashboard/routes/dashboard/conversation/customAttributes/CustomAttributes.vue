@@ -11,6 +11,7 @@ import { copyTextToClipboard } from 'shared/helpers/clipboard';
 import CustomAttribute from 'dashboard/components/CustomAttribute.vue';
 import NextButton from 'dashboard/components-next/button/Button.vue';
 import { conValorPrimero } from 'dashboard/turuta/atributos/orden';
+import AtributoPropiedad from 'dashboard/turuta/atributos/AtributoPropiedad.vue';
 
 const props = defineProps({
   attributeType: {
@@ -67,6 +68,14 @@ const customAttributes = computed(() => {
 });
 
 const conversationId = computed(() => currentChat.value.id);
+
+// [turuta] La propiedad de interes del contacto, con un chat abierto, se
+// elige de la lista de propiedades (turuta/atributos/AtributoPropiedad.vue),
+// no se escribe.
+const esLaPropiedadDeInteres = element =>
+  props.attributeType === 'contact_attribute' &&
+  element.attribute_key === 'propiedad_de_interes' &&
+  !!conversationId.value;
 
 const toggleButtonText = computed(() =>
   !showAllAttributes.value
@@ -284,6 +293,15 @@ const evenClass = [
         >
           <template v-if="element.type === 'static_attribute'">
             <slot name="staticItem" :element="element" />
+          </template>
+
+          <template v-else-if="esLaPropiedadDeInteres(element)">
+            <AtributoPropiedad
+              :conversation-id="conversationId"
+              :label="element.attribute_display_name"
+              :description="element.attribute_description"
+              :value="element.value"
+            />
           </template>
 
           <template v-else>
